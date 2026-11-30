@@ -5,7 +5,7 @@ export type LicensePayload = {
   v: 1;
   kind: "lifetime" | "trial";
   deviceKey: string;
-  source: "crypto" | "iap" | "manual";
+  source: "crypto" | "iap" | "manual" | "admin" | "giveaway";
   iat: number;
   /** nur bei kind=trial */
   trialStartedAt?: number;

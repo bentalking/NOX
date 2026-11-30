@@ -19,21 +19,23 @@ import { platform } from "@/lib/platform";
 const DAY = 86_400_000;
 const SECURE_TRIAL_KEY = "nox_trial_started_at";
 
+export type LifetimeSource = "iap" | "crypto" | "manual" | "admin" | "giveaway";
+
 export type LicenseStatus =
   | { kind: "loading" }
   | { kind: "trial"; daysLeft: number; endsAt: number }
   | { kind: "expired" }
-  | { kind: "lifetime"; source: "iap" | "crypto" | "manual" };
+  | { kind: "lifetime"; source: LifetimeSource };
 
 type LicenseState = {
   deviceKey: string;
   trialStartedAt: number | null;
   lastSeenAt: number;
-  lifetimeSource: "iap" | "crypto" | "manual" | null;
+  lifetimeSource: LifetimeSource | null;
   licenseToken: string;
   ready: boolean;
   init: () => Promise<void>;
-  setLifetime: (source: "iap" | "crypto" | "manual", token?: string) => void;
+  setLifetime: (source: LifetimeSource, token?: string) => void;
   redeemToken: (token: string) => boolean;
 };
 
@@ -78,14 +80,18 @@ export const useLicenseStore = create<LicenseState>()(
 
         if (hasBackend()) {
           try {
-            const res = await apiPost<{ trialStartedAt: number; licenseToken?: string }>(
+            const res = await apiPost<{ trialStartedAt: number; licenseToken?: string; licenseRevoked?: boolean }>(
               "/v1/trial/register",
               { deviceKey, platform: platform(), localTrialStartedAt: trialStartedAt },
             );
             // Server ist maßgeblich (frühester bekannter Start für dieses Gerät)
             if (res.trialStartedAt) trialStartedAt = res.trialStartedAt;
-            if (res.licenseToken && verifyLicenseToken(res.licenseToken, deviceKey)?.kind === "lifetime") {
-              set({ lifetimeSource: "crypto", licenseToken: res.licenseToken });
+            const payload = res.licenseToken ? verifyLicenseToken(res.licenseToken, deviceKey) : null;
+            if (res.licenseToken && payload?.kind === "lifetime") {
+              set({ lifetimeSource: payload.source === "iap" ? "iap" : payload.source, licenseToken: res.licenseToken });
+            } else if (res.licenseRevoked && get().lifetimeSource !== "iap") {
+              // vom Admin deaktivierter Key
+              set({ lifetimeSource: null, licenseToken: "" });
             }
           } catch {
             /* offline → lokaler Wert */
@@ -96,7 +102,7 @@ export const useLicenseStore = create<LicenseState>()(
         // vorhandenes Token erneut prüfen (Manipulationsschutz)
         const token = get().licenseToken;
         if (token && !verifyLicenseToken(token, deviceKey)) {
-          set({ licenseToken: "", lifetimeSource: get().lifetimeSource === "crypto" ? null : get().lifetimeSource });
+          set({ licenseToken: "", lifetimeSource: get().lifetimeSource === "iap" ? "iap" : null });
         }
 
         set({
@@ -119,7 +125,7 @@ export const useLicenseStore = create<LicenseState>()(
       redeemToken: (token) => {
         const payload = verifyLicenseToken(token, get().deviceKey);
         if (payload?.kind !== "lifetime") return false;
-        set({ lifetimeSource: "crypto", licenseToken: token.trim() });
+        set({ lifetimeSource: payload.source === "iap" ? "crypto" : payload.source, licenseToken: token.trim() });
         return true;
       },
     }),

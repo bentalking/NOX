@@ -19,11 +19,13 @@ export const APP_CONFIG = {
    */
   distribution: ((env.VITE_DISTRIBUTION as Distribution) || "store") as Distribution,
 
-  /** Backend (siehe /server). Leer = Offline-Modus (Trial nur lokal, keine Foto-KI über Server). */
-  apiBaseUrl: (env.VITE_API_BASE_URL as string) || "",
+  /** Backend (siehe /server). Produktion: Chiefs Server hinter Caddy (HTTPS). */
+  apiBaseUrl: ((env.VITE_API_BASE_URL as string) || "https://nox.34-46-254-155.sslip.io").replace(/^off$/, ""),
 
   /** Öffentliche Webseite für Krypto-Zahlung & Rechtstexte */
-  websiteUrl: (env.VITE_WEBSITE_URL as string) || "https://nox-app.example",
+  websiteUrl: (env.VITE_WEBSITE_URL as string) || "https://nox.34-46-254-155.sslip.io",
+  /** Web-Bezahlseite (Krypto → Lizenz-Key) */
+  payPageUrl: (env.VITE_PAY_PAGE_URL as string) || "https://nox.34-46-254-155.sslip.io/pay",
   privacyPolicyUrl: (env.VITE_PRIVACY_URL as string) || "https://nox-app.example/datenschutz",
   termsUrl: (env.VITE_TERMS_URL as string) || "https://nox-app.example/agb",
   imprintUrl: (env.VITE_IMPRINT_URL as string) || "https://nox-app.example/impressum",
@@ -65,7 +67,7 @@ export const APP_CONFIG = {
      * Ed25519 Public Key (Base64) des Lizenz-Servers. Die App prüft damit
      * signierte Freischaltungen offline. Der Private Key bleibt NUR auf dem Server.
      */
-    publicKeyB64: (env.VITE_LICENSE_PUBLIC_KEY as string) || "",
+    publicKeyB64: (env.VITE_LICENSE_PUBLIC_KEY as string) || "5N1OW28LDtPVlEC0VhZ83/x8fD3oTBtAXxVIFbht+Pc=",
   },
 
   food: {
