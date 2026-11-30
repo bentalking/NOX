@@ -1,13 +1,17 @@
 {
   "name": "nox-server",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "NOX Backend: Trial-Registrierung, Lizenz-Tokens, Solana-Pay-Zahlungen (SOL/USDC), Foto-Erkennung-Proxy",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node index.mjs",
     "keygen": "node keygen.mjs",
-    "test": "node --test test/*.test.mjs"
+    "admin": "node admin.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:live": "NOX_LIVE_TEST=1 node --test test/live-mainnet.test.mjs"
   }
 }

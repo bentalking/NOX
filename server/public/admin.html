@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>NOX Admin</title>
+<style>
+  :root { color-scheme: dark; --bg:#07090f; --s:#0e1422; --s2:#151d30; --fg:#e8eef8; --m:#8b97ad; --ok:#34d399; --bad:#f87171; --warn:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 0; } h2 { font-size: 17px; margin: 0 0 12px; }
+  .card { background: var(--s); border-radius: 18px; padding: 18px; margin-top: 16px; box-shadow: 0 0 0 1px rgb(255 255 255 / .07); }
+  input, select { font: inherit; background: var(--s2); color: var(--fg); border: 0; border-radius: 10px; height: 42px; padding: 0 12px; }
+  button { font: inherit; border: 0; border-radius: 10px; height: 42px; padding: 0 16px; font-weight: 600; cursor: pointer; background: var(--fg); color: #0a0e16; }
+  button.ghost { background: var(--s2); color: var(--fg); }
+  button.danger { background: transparent; color: var(--bad); height: 30px; padding: 0 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--m); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgb(255 255 255 / .06); }
+  td.code { font-family: ui-monospace, monospace; letter-spacing: .03em; }
+  .pill { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+  .unused { background: rgb(52 211 153 / .15); color: var(--ok); }
+  .redeemed { background: rgb(251 191 36 / .15); color: var(--warn); }
+  .revoked { background: rgb(248 113 113 / .15); color: var(--bad); }
+  textarea { width: 100%; min-height: 140px; background: var(--s2); color: var(--fg); border: 0; border-radius: 10px; padding: 10px; font-family: ui-monospace, monospace; }
+  .hide { display: none !important; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { background: var(--s2); border-radius: 12px; padding: 10px; } .stat b { font-size: 20px; display: block; }
+  #msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--s2); padding: 10px 16px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between"><h1>NOX Admin</h1><button id="logout" class="ghost hide">Abmelden</button></div>
+
+  <section id="login" class="card" style="max-width:380px">
+    <h2>Anmelden</h2>
+    <form id="loginForm" class="row" style="flex-direction:column;align-items:stretch">
+      <input id="user" autocomplete="username" placeholder="Benutzername" required />
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Passwort" required />
+      <button type="submit">Anmelden</button>
+    </form>
+  </section>
+
+  <div id="app" class="hide">
+    <section class="card">
+      <h2>Key-Generator (Giveaways)</h2>
+      <form id="genForm" class="row">
+        <input id="count" type="number" min="1" max="500" value="10" style="width:100px" aria-label="Anzahl" />
+        <input id="note" placeholder="Notiz, z. B. „TikTok Giveaway Dezember“" style="flex:1;min-width:200px" maxlength="80" />
+        <button type="submit">Keys erzeugen</button>
+      </form>
+      <div id="genOut" class="hide" style="margin-top:12px">
+        <p class="muted">Neue Keys (jeder Key ist einmalig und schaltet <b>ein</b> Gerät dauerhaft frei):</p>
+        <textarea id="genText" readonly></textarea>
+        <div class="row" style="margin-top:8px"><button id="copyAll" class="ghost" type="button">Alle kopieren</button><button id="csv" class="ghost" type="button">Als CSV herunterladen</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Gerät direkt freischalten</h2>
+      <p class="muted">Geräte-ID steht in der App unter <i>Profil → NOX Lifetime → Geräte-ID</i>. Einfacher: in der App <i>Admin-Login</i> verwenden.</p>
+      <form id="devForm" class="row">
+        <input id="devKey" placeholder="Geräte-ID (64 Zeichen)" style="flex:1;min-width:260px" pattern="[0-9a-f]{64}" />
+        <input id="devNote" placeholder="Notiz" style="width:180px" />
+        <button type="submit">Freischalten</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between"><h2>Keys</h2>
+        <div class="row"><select id="filter"><option value="">Alle</option><option value="unused">Unbenutzt</option><option value="redeemed">Eingelöst</option><option value="revoked">Deaktiviert</option></select>
+        <input id="search" placeholder="Suchen (Key/Notiz)" /></div></div>
+      <div class="stats" id="stats" style="margin:8px 0 12px"></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>Key</th><th>Status</th><th>Quelle</th><th>Notiz</th><th>Erstellt</th><th>Eingelöst</th><th>Gerät</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <h2>Krypto-Zahlungen (letzte 200)</h2>
+      <div style="overflow-x:auto"><table><thead><tr><th>Zeit</th><th>Betrag</th><th>Status</th><th>Key</th><th>Transaktion</th></tr></thead><tbody id="pays"></tbody></table></div>
+    </section>
+  </div>
+  <div id="msg" class="hide"></div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const fmt = (t) => (t ? new Date(t).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  function toast(t) { $("msg").textContent = t; $("msg").classList.remove("hide"); clearTimeout(window._t); window._t = setTimeout(() => $("msg").classList.add("hide"), 2500); }
+  async function api(path, body) {
+    const r = await fetch("/admin/api/" + path, body === undefined ? { credentials: "same-origin" } : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-NOX-Admin": "1" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && path !== "login") { show(false); throw new Error("Bitte anmelden"); }
+    if (!r.ok) throw new Error(j.error || "Fehler " + r.status);
+    return j;
+  }
+  function show(loggedIn) { $("login").classList.toggle("hide", loggedIn); $("app").classList.toggle("hide", !loggedIn); $("logout").classList.toggle("hide", !loggedIn); if (loggedIn) refresh(); }
+  let all = [];
+  async function refresh() {
+    const { keys, stats } = await api("keys");
+    all = keys;
+    $("stats").innerHTML = [["Gesamt", stats.total], ["Unbenutzt", stats.unused], ["Eingelöst", stats.redeemed], ["Deaktiviert", stats.revoked]].map(([l, v]) => `<div class="stat"><b>${v}</b><span class="muted">${l}</span></div>`).join("");
+    render();
+    const { payments } = await api("payments");
+    $("pays").innerHTML = payments.map((p) => `<tr><td>${fmt(p.createdAt)}</td><td>${esc(p.amount)} ${esc(p.asset)}</td><td>${esc(p.status)}${p.late ? " (spät)" : ""}</td><td class="code">${esc(p.code ?? "")}</td><td>${p.signature ? `<a href="https://solscan.io/tx/${esc(p.signature)}" target="_blank" rel="noreferrer" style="color:var(--fg)">${esc(p.signature.slice(0, 10))}…</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Noch keine Zahlungen</td></tr>`;
+  }
+  function render() {
+    const f = $("filter").value, q = $("search").value.trim().toLowerCase();
+    const rows = all.filter((k) => (!f || k.status === f) && (!q || k.code.toLowerCase().includes(q) || k.note.toLowerCase().includes(q)));
+    const label = { unused: "Unbenutzt", redeemed: "Eingelöst", revoked: "Deaktiviert" };
+    $("rows").innerHTML = rows.slice(0, 1000).map((k) => `<tr><td class="code">${esc(k.code)}</td><td><span class="pill ${k.status}">${label[k.status]}</span></td><td>${k.source === "giveaway" ? "Giveaway" : "Krypto"}</td><td>${esc(k.note)}</td><td>${fmt(k.createdAt)}</td><td>${fmt(k.redeemedAt)}</td><td class="code">${esc(k.device ?? "–")}</td><td>${k.status !== "revoked" ? `<button class="danger" data-revoke="${esc(k.code)}">Deaktivieren</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Keine Keys</td></tr>`;
+  }
+  $("filter").onchange = render; $("search").oninput = render;
+  $("rows").onclick = async (e) => {
+    const code = e.target?.dataset?.revoke; if (!code) return;
+    if (!confirm(`Key ${code} deaktivieren? Ein bereits freigeschaltetes Gerät verliert die Freischaltung beim nächsten Online-Start.`)) return;
+    try { await api("keys/revoke", { code }); toast("Deaktiviert"); refresh(); } catch (err) { toast(err.message); }
+  };
+  $("loginForm").onsubmit = async (e) => { e.preventDefault(); try { await api("login", { username: $("user").value, password: $("pass").value }); $("pass").value = ""; show(true); } catch (err) { toast(err.message); } };
+  $("logout").onclick = async () => { await api("logout", {}).catch(() => {}); show(false); };
+  let last = null;
+  $("genForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      last = await api("keys", { count: Number($("count").value), note: $("note").value });
+      $("genText").value = last.codes.join("\n"); $("genOut").classList.remove("hide"); toast(last.codes.length + " Keys erzeugt"); refresh();
+    } catch (err) { toast(err.message); }
+  };
+  $("copyAll").onclick = () => { navigator.clipboard.writeText($("genText").value); toast("Kopiert"); };
+  $("csv").onclick = () => {
+    if (!last) return;
+    const csv = "key;notiz;batch\n" + last.codes.map((c) => `${c};"${last.note.replace(/"/g, '""')}";${last.batch}`).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `nox-keys-${last.batch}.csv`; a.click();
+  };
+  $("devForm").onsubmit = async (e) => { e.preventDefault(); try { await api("devices/unlock", { deviceKey: $("devKey").value.trim().toLowerCase(), note: $("devNote").value }); toast("Gerät freigeschaltet"); $("devKey").value = ""; } catch (err) { toast(err.message); } };
+  api("me").then(() => show(true)).catch(() => show(false));
+</script>
+</body>
+</html>

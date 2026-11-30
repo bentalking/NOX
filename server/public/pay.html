@@ -20,6 +20,11 @@
   img { display:block; margin: 12px auto; background:#fff; padding: 8px; border-radius: 12px; }
   label { display:flex; gap:8px; font-size: 12px; color: var(--m); align-items:flex-start; margin-bottom: 12px; }
   .hide { display:none; }
+  .key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(17px, 5.6vw, 24px); font-weight: 800; letter-spacing: .04em; white-space: nowrap; text-align:center; background: #fff; color:#0a0e16; padding: 18px 10px; border-radius: 14px; margin: 12px 0; user-select: all; }
+  ol { color: var(--m); font-size: 14px; line-height: 1.6; padding-left: 20px; }
+  .copy { width:100%; }
+  .warn { background: rgb(251 191 36 / .12); color: #fbbf24; padding: 10px; border-radius: 10px; font-size: 13px; }
+  .price { font-size: 12px; font-weight: 500; opacity: .75; display:block; }
   small { color: var(--m); font-size: 11px; }
   a { color: var(--fg); }
 </style>
@@ -27,12 +32,12 @@
 <body>
 <main class="card">
   <h1>NOX Lifetime</h1>
-  <p>Einmalig <strong>5 €</strong> – dauerhaft freigeschaltet, kein Abo. Bezahlung mit <strong>SOL</strong> oder <strong>USDC</strong> im Solana-Netzwerk. Nach der Zahlung erhältst du einen Lizenz-Code, den du in der App unter „Profil → Freischalten → Lizenz-Code einlösen“ eingibst.</p>
+  <p>Einmalig <strong>5 €</strong> – dauerhaft freigeschaltet, kein Abo. Bezahlung mit <strong>SOL</strong> oder <strong>USDC</strong> im Solana-Netzwerk. Direkt nach der Zahlung bekommst du hier deinen <strong>Lizenz-Key</strong>, den du in der NOX-App unter <em>„Key eingeben“</em> einträgst.</p>
 
   <section id="step1">
     <div class="row">
-      <button id="usdc" class="on" type="button">USDC (Solana)</button>
-      <button id="sol" type="button">SOL</button>
+      <button id="usdc" class="on" type="button" style="height:58px">USDC (Solana)<span class="price" id="pUSDC"></span></button>
+      <button id="sol" type="button" style="height:58px">SOL<span class="price" id="pSOL"></span></button>
     </div>
     <label><input id="consent" type="checkbox" /> <span>Ich stimme zu, dass die Leistung sofort nach Zahlungseingang bereitgestellt wird, und weiß, dass mein Widerrufsrecht damit erlischt (§ 356 Abs. 5 BGB). Es gelten die <a href="/agb">AGB</a> und die <a href="/datenschutz">Datenschutzerklärung</a>.</span></label>
     <button id="go" class="primary" type="button" style="width:100%" disabled>Zahlung starten</button>
@@ -41,43 +46,75 @@
   <section id="step2" class="hide">
     <img id="qr" width="232" height="232" alt="Solana Pay QR-Code" />
     <p style="text-align:center;margin:4px 0"><strong id="amount" style="font-size:22px;color:var(--fg)"></strong></p>
+    <p class="muted" style="margin:4px 0">QR-Code mit deiner Solana-Wallet scannen – oder Betrag manuell an diese Adresse senden:</p>
     <div class="addr" id="addr"></div>
-    <p><a id="walletlink" href="#">In Wallet öffnen (Phantom, Solflare …)</a></p>
-    <p id="wait">⏳ Warte auf Bestätigung im Netzwerk … (Seite offen lassen)</p>
-    <small>Bitte genau den angezeigten Betrag senden und nur das Solana-Netzwerk verwenden. Zahlungen über andere Netzwerke können nicht zugeordnet werden.</small>
+    <button id="copyAddr" class="copy" type="button" style="margin-top:8px">Adresse kopieren</button>
+    <p id="wait">⏳ Warte auf Bestätigung im Netzwerk … (Seite offen lassen, dauert meist unter 1 Minute)</p>
+    <div id="under" class="warn hide"></div>
+    <small>Am sichersten per QR-Code zahlen (dann wird die Zahlung automatisch zugeordnet). Genau den angezeigten Betrag senden und nur das Solana-Netzwerk verwenden.</small>
   </section>
 
   <section id="step3" class="hide">
-    <p>✅ Zahlung bestätigt – danke! Dein Lizenz-Code:</p>
-    <div class="code" id="code"></div>
-    <p>Code in der NOX-App unter <em>Profil → Freischalten → Lizenz-Code einlösen</em> eingeben. Bitte gut aufbewahren – der Code gilt für ein Gerät.</p>
+    <h2 style="margin:8px 0 0">✅ Zahlung bestätigt – danke!</h2>
+    <p style="margin-bottom:0">Dein persönlicher Lizenz-Key:</p>
+    <div class="key" id="code"></div>
+    <button id="copyKey" class="primary copy" type="button">Key kopieren</button>
+    <p style="margin-top:16px;margin-bottom:4px;color:var(--fg)"><strong>So schaltest du NOX frei:</strong></p>
+    <ol>
+      <li>NOX-App öffnen.</li>
+      <li>Auf <strong>„Key eingeben“</strong> tippen (im Freischalten-Fenster oder unter <em>Profil → NOX Lifetime</em>).</li>
+      <li>Key einfügen und auf <strong>„Einlösen“</strong> tippen – fertig, NOX ist dauerhaft freigeschaltet.</li>
+    </ol>
+    <p class="warn">Bitte Key aufbewahren (Screenshot reicht). Er gilt für <strong>ein Gerät</strong>. Bei Problemen: Key + Zeitpunkt an den Support schicken.</p>
   </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<script src="/pay/qrcode.min.js"></script>
 <script>
-  let asset = "USDC";
   const $ = (id) => document.getElementById(id);
+  let asset = "USDC";
+  function showKey(code) { $("step1").classList.add("hide"); $("step2").classList.add("hide"); $("step3").classList.remove("hide"); $("code").textContent = code; }
+  function copy(text, btn, label) {
+    const done = () => { btn.textContent = "✓ Kopiert"; setTimeout(() => (btn.textContent = label), 1800); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done).catch(() => prompt("Kopieren:", text)); else prompt("Kopieren:", text);
+  }
+  $("copyKey").onclick = () => copy($("code").textContent, $("copyKey"), "Key kopieren");
+  $("copyAddr").onclick = () => copy($("addr").textContent, $("copyAddr"), "Adresse kopieren");
+  fetch("/v1/pay/price").then((r) => r.json()).then((p) => { if (p.SOL) { $("pSOL").textContent = "≈ " + p.SOL + " SOL"; $("pUSDC").textContent = "≈ " + p.USDC + " USDC"; } }).catch(() => {});
   $("usdc").onclick = () => { asset = "USDC"; $("usdc").classList.add("on"); $("sol").classList.remove("on"); };
   $("sol").onclick = () => { asset = "SOL"; $("sol").classList.add("on"); $("usdc").classList.remove("on"); };
   $("consent").onchange = (e) => { $("go").disabled = !e.target.checked; };
+
+  function showQuote(q) {
+    $("step1").classList.add("hide"); $("step2").classList.remove("hide");
+    $("amount").textContent = q.amount + " " + q.asset;
+    $("addr").textContent = q.recipient;
+    if (window.QRCode && QRCode.toDataURL) QRCode.toDataURL(q.solanaPayUrl, { margin: 1, width: 232 }, (err, url) => { if (!err) $("qr").src = url; });
+    const poll = async () => {
+      try {
+        const s = await (await fetch("/v1/pay/status?reference=" + encodeURIComponent(q.reference))).json();
+        if (s.status === "confirmed") { clearInterval(iv); localStorage.removeItem("nox-pay-quote"); showKey(s.licenseCode); }
+        else if (s.status === "underpaid") { $("under").classList.remove("hide"); $("under").textContent = "Zahlung gefunden, aber der Betrag ist zu niedrig. Bitte Support kontaktieren (Referenz: " + q.reference.slice(0, 12) + "…)."; }
+        else if (s.status === "expired") { clearInterval(iv); localStorage.removeItem("nox-pay-quote"); $("wait").textContent = "Angebot abgelaufen – bitte neu starten."; }
+      } catch {}
+    };
+    const iv = setInterval(poll, 5000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  }
+
+  // Seite neu geladen / Tab geschlossen? → offenes Angebot weiter prüfen
+  try {
+    const saved = JSON.parse(localStorage.getItem("nox-pay-quote") || "null");
+    if (saved && Date.now() < saved.expiresAt + 7 * 86400000) showQuote(saved);
+  } catch {}
+
   $("go").onclick = async () => {
     $("go").disabled = true;
     try {
       const r = await fetch("/v1/pay/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ asset }) });
       const q = await r.json();
       if (!r.ok) throw new Error(q.error || "Fehler");
-      $("step1").classList.add("hide"); $("step2").classList.remove("hide");
-      $("amount").textContent = q.amount + " " + q.asset;
-      $("addr").textContent = q.recipient;
-      $("walletlink").href = q.solanaPayUrl;
-      if (window.QRCode && QRCode.toDataURL) QRCode.toDataURL(q.solanaPayUrl, { margin: 1, width: 232 }, (err, url) => { if (!err) $("qr").src = url; });
-      const iv = setInterval(async () => {
-        try {
-          const s = await (await fetch("/v1/pay/status?reference=" + encodeURIComponent(q.reference))).json();
-          if (s.status === "confirmed") { clearInterval(iv); $("step2").classList.add("hide"); $("step3").classList.remove("hide"); $("code").textContent = s.licenseCode; }
-          if (s.status === "expired") { clearInterval(iv); $("wait").textContent = "Angebot abgelaufen – bitte neu starten."; }
-        } catch {}
-      }, 5000);
+      localStorage.setItem("nox-pay-quote", JSON.stringify(q));
+      showQuote(q);
     } catch (e) { alert(e.message); $("go").disabled = false; }
   };
 </script>
