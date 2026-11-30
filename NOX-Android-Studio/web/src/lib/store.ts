@@ -12,8 +12,24 @@ import type {
   NoxBackup,
   Profile,
   SavedBackup,
+  SavedPlan,
   WorkoutDay,
 } from "@/lib/types";
+import {
+  STATE_VERSION,
+  STORE_KEY,
+  isDefaultPlan,
+  makeSavedPlan,
+  mergeSavedPlans,
+  mergeTemplates,
+  migratePersisted,
+  normalizePlan,
+  normalizeSavedPlans,
+  normalizeTemplates,
+  parseImport,
+  planFingerprint,
+  suggestPlanName,
+} from "@/lib/plan-migrate";
 import { uid } from "@/lib/utils";
 
 type AppState = {
@@ -22,6 +38,8 @@ type AppState = {
   logs: Record<string, DayLog>;
   dayTemplates: DayTemplate[];
   savedBackups: SavedBackup[];
+  /** „Meine Splits“: benannte Wochenpläne, überleben jedes Update (Migration in plan-migrate.ts) */
+  savedPlans: SavedPlan[];
   installDismissed: boolean;
   deepseekKey: string;
   customFoods: FoodCandidate[];
@@ -58,6 +76,12 @@ type AppState = {
   restoreNamedBackup: (id: string) => void;
   removeNamedBackup: (id: string) => void;
   renameNamedBackup: (id: string, name: string) => void;
+  saveCurrentPlan: (name: string) => SavedPlan | null;
+  applySavedPlan: (id: string) => void;
+  removeSavedPlan: (id: string) => void;
+  renameSavedPlan: (id: string, name: string) => void;
+  /** Datei/Text-Import (alle bisherigen NOX-Exportformate) – entdoppelt, nichts wird überschrieben */
+  importData: (text: string) => { plans: number; templates: number; applied: string | null };
 };
 
 function emptyLog(date: string): DayLog {
@@ -95,6 +119,7 @@ export const useAppStore = create<AppState>()(
       logs: {},
       dayTemplates: [],
       savedBackups: [],
+      savedPlans: [],
       installDismissed: true,
       deepseekKey: "",
       customFoods: [],
@@ -112,7 +137,15 @@ export const useAppStore = create<AppState>()(
       setOnboarded: (v) => set({ onboarded: v }),
       updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
       setDeepseekKey: (key) => set({ deepseekKey: key }),
-      setPlan: (plan) => set({ plan }),
+      setPlan: (plan) =>
+        set((s) => {
+          // eigener Plan wird vor dem Ersetzen automatisch in „Meine Splits“ gesichert (nie verloren)
+          if (!isDefaultPlan(s.plan) && planFingerprint(s.plan) !== planFingerprint(plan)) {
+            const { plans } = mergeSavedPlans(s.savedPlans, [makeSavedPlan(s.plan, suggestPlanName(s.plan), "auto")]);
+            return { plan, savedPlans: plans };
+          }
+          return { plan };
+        }),
       updateDay: (dayId, patch) =>
         set((s) => ({ plan: s.plan.map((d) => (d.id === dayId ? { ...d, ...patch } : d)) })),
       addExercise: (dayId, exercise) =>
@@ -239,18 +272,26 @@ export const useAppStore = create<AppState>()(
           plan: s.plan,
           logs: s.logs,
           dayTemplates: s.dayTemplates,
+          savedPlans: s.savedPlans,
           // OpenAI-Key wird NIE exportiert (liegt nur im sicheren Gerätespeicher)
         };
       },
       importBackup: (data, _opts) => {
         if (!data || data.version !== 1) return;
-        set((s) => ({
-          profile: migrateProfile(data.profile),
-          plan: Array.isArray(data.plan) ? data.plan : s.plan,
-          logs: data.logs && typeof data.logs === "object" ? data.logs : s.logs,
-          dayTemplates: Array.isArray(data.dayTemplates) ? data.dayTemplates : s.dayTemplates,
-          deepseekKey: s.deepseekKey, // Keys aus Backups werden ignoriert
-        }));
+        set((s) => {
+          const plan = normalizePlan(data.plan) ?? s.plan;
+          // aktuellen eigenen Plan + Splits aus dem Backup in „Meine Splits“ behalten (nichts geht verloren)
+          const keep = isDefaultPlan(s.plan) ? [] : [makeSavedPlan(s.plan, suggestPlanName(s.plan), "auto")];
+          const fromBackup = normalizeSavedPlans((data as { savedPlans?: unknown }).savedPlans);
+          return {
+            profile: migrateProfile(data.profile),
+            plan,
+            logs: data.logs && typeof data.logs === "object" ? data.logs : s.logs,
+            dayTemplates: Array.isArray(data.dayTemplates) ? normalizeTemplates(data.dayTemplates) : s.dayTemplates,
+            savedPlans: mergeSavedPlans(s.savedPlans, [...keep, ...fromBackup]).plans,
+            deepseekKey: s.deepseekKey, // Keys aus Backups werden ignoriert
+          };
+        });
       },
       saveNamedBackup: (name) => {
         const data = get().exportBackup();
@@ -269,13 +310,70 @@ export const useAppStore = create<AppState>()(
       },
       removeNamedBackup: (id) =>
         set((s) => ({ savedBackups: s.savedBackups.filter((b) => b.id !== id) })),
+      saveCurrentPlan: (name) => {
+        const s = get();
+        const fp = planFingerprint(s.plan);
+        const existing = s.savedPlans.find((p) => p.fingerprint === fp);
+        if (existing) {
+          // gleicher Inhalt: nur Namen aktualisieren statt doppelt anlegen
+          if (name.trim() && name.trim() !== existing.name) get().renameSavedPlan(existing.id, name);
+          return get().savedPlans.find((p) => p.id === existing.id) ?? existing;
+        }
+        const entry = makeSavedPlan(s.plan, name, "user");
+        set({ savedPlans: [entry, ...s.savedPlans] });
+        return entry;
+      },
+      applySavedPlan: (id) => {
+        const p = get().savedPlans.find((x) => x.id === id);
+        if (!p) return;
+        get().setPlan(p.days.map((d) => ({ ...d, exercises: d.exercises.map((e) => ({ ...e })) })));
+      },
+      removeSavedPlan: (id) => set((s) => ({ savedPlans: s.savedPlans.filter((p) => p.id !== id) })),
+      renameSavedPlan: (id, name) =>
+        set((s) => ({
+          savedPlans: s.savedPlans.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name, updatedAt: Date.now() } : p)),
+        })),
+      importData: (text) => {
+        const res = parseImport(text);
+        const s = get();
+        const { plans, added } = mergeSavedPlans(s.savedPlans, res.plans);
+        const templates = mergeTemplates(s.dayTemplates, res.templates);
+        let applied: string | null = null;
+        const patch: Partial<AppState> = { savedPlans: plans, dayTemplates: templates };
+        // frische Installation (Standardplan): importierten Plan direkt aktiv setzen
+        const first = res.plans[0];
+        if (first && isDefaultPlan(s.plan)) {
+          patch.plan = first.days;
+          applied = plans.find((p) => p.fingerprint === first.fingerprint)?.name ?? first.name;
+        }
+        const st = res.state;
+        if (st) {
+          if (st.logs && typeof st.logs === "object") patch.logs = pruneLogs({ ...(st.logs as Record<string, DayLog>), ...s.logs });
+          if (!s.onboarded && st.profile && typeof st.profile === "object") {
+            patch.profile = migrateProfile(st.profile as Partial<Profile>);
+            patch.onboarded = true;
+          }
+          if (Array.isArray(st.customFoods)) {
+            const ids = new Set(s.customFoods.map((f) => f.id));
+            patch.customFoods = [...s.customFoods, ...(st.customFoods as FoodCandidate[]).filter((f) => f && !ids.has(f.id))].slice(0, 300);
+          }
+          if (!s.planConfig && st.planConfig) patch.planConfig = st.planConfig as PlanConfig;
+        }
+        set(patch);
+        return { plans: added.length, templates: templates.length - s.dayTemplates.length, applied };
+      },
       renameNamedBackup: (id, name) =>
         set((s) => ({
           savedBackups: s.savedBackups.map((b) => (b.id === id ? { ...b, name } : b)),
         })),
     }),
     {
-      name: "nox-app-v1",
+      name: STORE_KEY,
+      // Schema-Version: bei Änderungen STATE_VERSION erhöhen + Schritt in migratePersisted ergänzen (nie Daten verwerfen)
+      version: STATE_VERSION,
+      migrate: (persisted, version) => migratePersisted(persisted, version) as unknown as AppState,
+      // Laden erst nach prepareDurableStorage() (main.tsx), damit ein nativer Spiegel vorher zurückgespielt werden kann
+      skipHydration: true,
       storage: typeof window === "undefined" ? undefined : createJSONStorage(() => localStorage),
       partialize: (s) => ({
         profile: s.profile,
@@ -283,6 +381,7 @@ export const useAppStore = create<AppState>()(
         logs: s.logs,
         dayTemplates: s.dayTemplates,
         savedBackups: s.savedBackups,
+        savedPlans: s.savedPlans,
         installDismissed: true,
         deepseekKey: s.deepseekKey,
         customFoods: s.customFoods,
@@ -295,8 +394,10 @@ export const useAppStore = create<AppState>()(
         return {
           ...current,
           ...p,
+          plan: normalizePlan(p.plan) ?? current.plan,
           profile: migrateProfile(p.profile),
-          dayTemplates: Array.isArray(p.dayTemplates) ? p.dayTemplates : [],
+          dayTemplates: normalizeTemplates(p.dayTemplates),
+          savedPlans: normalizeSavedPlans(p.savedPlans),
           savedBackups: Array.isArray(p.savedBackups) ? p.savedBackups : [],
           installDismissed: true,
           deepseekKey: typeof p.deepseekKey === "string" ? p.deepseekKey : "",

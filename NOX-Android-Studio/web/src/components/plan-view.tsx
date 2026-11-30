@@ -10,6 +10,7 @@ import { countCompletedSets, setKey } from "@/lib/macros";
 import { useAppStore } from "@/lib/store";
 import type { Exercise, WorkoutDay } from "@/lib/types";
 import { PlanConfigDialog, planSummary } from "@/components/plan-config";
+import { SavedPlansCard } from "@/components/saved-plans";
 import { PageHeader } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress";
 import { hapticTap } from "@/lib/platform";
@@ -92,6 +93,8 @@ export function PlanView({ date, weekday }: Props) {
           </Button>
         </div>
       )}
+
+      <SavedPlansCard />
 
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {WEEKDAYS.map((w) => {
@@ -342,16 +345,7 @@ function ExerciseCard({
         <Label htmlFor={`w-${exercise.id}`} className="shrink-0">
           kg
         </Label>
-        <Input
-          id={`w-${exercise.id}`}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step={0.5}
-          value={exercise.weightKg}
-          onChange={(e) => onWeight(Number(e.target.value) || 0)}
-          className="h-10 max-w-28 tabular-nums"
-        />
+        <WeightInput id={`w-${exercise.id}`} value={exercise.weightKg} onChange={onWeight} />
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {Array.from({ length: exercise.sets }).map((_, i) => {
@@ -387,7 +381,7 @@ function ExerciseDialog({
   const [name, setName] = useState(exercise.name);
   const [sets, setSets] = useState(String(exercise.sets));
   const [reps, setReps] = useState(exercise.reps);
-  const [weightKg, setWeightKg] = useState(String(exercise.weightKg));
+  const [weightKg, setWeightKg] = useState(formatKg(exercise.weightKg));
   const [notes, setNotes] = useState(exercise.notes);
 
   return (
@@ -404,7 +398,7 @@ function ExerciseDialog({
             <Input value={reps} onChange={(e) => setReps(e.target.value)} />
           </Field>
           <Field label="kg">
-            <Input type="number" min={0} step={0.5} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
+            <Input type="text" inputMode="decimal" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
           </Field>
         </div>
         <Field label="Notiz">
@@ -418,7 +412,7 @@ function ExerciseDialog({
                 name: name.trim() || exercise.name,
                 sets: Math.min(12, Math.max(1, Number(sets) || 1)),
                 reps: reps.trim() || "10",
-                weightKg: Number(weightKg) || 0,
+                weightKg: parseKg(weightKg),
                 notes: notes.trim(),
               })
             }
@@ -476,5 +470,36 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <Label>{label}</Label>
       {children}
     </label>
+  );
+}
+
+/** Gewicht mit Dezimalkomma: „34,5“ und „34.5“ werden akzeptiert, Anzeige mit Komma */
+function parseKg(text: string): number {
+  const n = Number(String(text).trim().replace(/\s|kg/gi, "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+const formatKg = (kg: number) => (kg ? String(kg).replace(".", ",") : "0");
+
+function WeightInput({ id, value, onChange }: { id: string; value: number; onChange: (kg: number) => void }) {
+  const [draft, setDraft] = useState(formatKg(value));
+  const [focused, setFocused] = useState(false);
+  const shown = focused ? draft : formatKg(value);
+  return (
+    <Input
+      id={id}
+      type="text"
+      inputMode="decimal"
+      value={shown}
+      onFocus={() => {
+        setDraft(formatKg(value));
+        setFocused(true);
+      }}
+      onBlur={() => setFocused(false)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (/^\s*\d*([.,]\d*)?\s*$/.test(e.target.value)) onChange(parseKg(e.target.value));
+      }}
+      className="h-10 max-w-28 tabular-nums"
+    />
   );
 }
