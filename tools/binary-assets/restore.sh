@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stellt Binärdateien (Icons, Splash, gradle-wrapper.jar) aus binary-assets.tgz.b64 wieder her.
+# Stellt Binärdateien (Icons, Splash, gradle-wrapper.jar, gradlew-Rechte/CRLF) aus binary-assets.tgz.b64 wieder her.
 # Grund: Der Branch wurde über die GitHub-API gepusht, die nur Textdateien übertragen kann.
 # Einmal ausführen (vom Repo-Root aus), danach können die Dateien normal committet werden:
 #   bash tools/binary-assets/restore.sh && git add -A && git commit -m "Binärdateien wiederhergestellt"
