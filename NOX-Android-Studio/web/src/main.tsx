@@ -12,7 +12,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   </React.StrictMode>,
 );
 
-if ("serviceWorker" in navigator) {
+import { Capacitor } from "@capacitor/core";
+
+// Service Worker nur im Browser/PWA – in den nativen Apps liefert Capacitor die Dateien lokal aus
+if ("serviceWorker" in navigator && !Capacitor.isNativePlatform()) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => undefined);
   });

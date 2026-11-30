@@ -71,8 +71,29 @@ export type FoodEntry = {
   protein: number;
   carbs: number;
   fat: number;
-  source: "local" | "manual" | "ai" | "photo";
+  source: "local" | "manual" | "ai" | "photo" | "off" | "usda" | "barcode" | "custom";
+  meal?: MealType;
+  brand?: string;
   createdAt: number;
+};
+
+export type MealType = "breakfast" | "lunch" | "dinner" | "snack";
+
+export type PlanGoal = "muscle" | "strength" | "fatloss" | "fitness";
+export type PlanSplit = "fullbody" | "upperlower" | "ppl" | "bro";
+export type PlanLevel = "beginner" | "intermediate" | "advanced";
+export type PlanEquipment = "gym" | "dumbbells" | "bodyweight";
+
+/** Konfiguration des Trainingsplans (Plan-Konfigurator) */
+export type PlanConfig = {
+  goal: PlanGoal;
+  daysPerWeek: number;
+  trainingDays: number[];
+  split: PlanSplit;
+  level: PlanLevel;
+  equipment: PlanEquipment;
+  sessionMinutes: number;
+  updatedAt: number;
 };
 
 export type DayLog = {
