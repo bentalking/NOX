@@ -1,3 +1,4 @@
+import { Crown, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,8 +8,15 @@ import { ACCENT_PRESETS, calcTdee, suggestedGoals } from "@/lib/defaults";
 import { useAppStore } from "@/lib/store";
 import type { AccentColor, ActivityLevel, Goal, Sex, ThemeMode } from "@/lib/types";
 import { fmt } from "@/lib/utils";
+import { BadgeGrid, useLevel, XpCard } from "@/components/gamification-ui";
+import { PageHeader } from "@/components/ui/card";
+import { APP_CONFIG } from "@/config/app-config";
+import { ACCENT_UNLOCK_LEVEL } from "@/lib/gamification";
+import { useLicenseStatus } from "@/lib/license";
+import { openExternal } from "@/lib/platform";
+import { rewardWeight } from "@/lib/rewards";
 
-type Props = { date: string };
+type Props = { date: string; onOpenPaywall?: () => void };
 
 const ACTIVITY: { id: ActivityLevel; label: string }[] = [
   { id: "sedentary", label: "Sitzend" },
@@ -40,7 +48,10 @@ function formatBackupDate(ts: number) {
   });
 }
 
-export function StatsView({ date }: Props) {
+export function StatsView({ date, onOpenPaywall }: Props) {
+  const { level } = useLevel();
+  const license = useLicenseStatus();
+  const exportBackup = useAppStore((s) => s.exportBackup);
   const profile = useAppStore((s) => s.profile);
   const deepseekKey = useAppStore((s) => s.deepseekKey);
   const setDeepseekKey = useAppStore((s) => s.setDeepseekKey);
@@ -94,12 +105,43 @@ export function StatsView({ date }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header>
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">Werte</p>
-        <h1 className="mt-1 font-heading text-3xl font-semibold tracking-tight">Deine Stats</h1>
-      </header>
+      <PageHeader eyebrow="Profil" title="Du & deine Erfolge" />
 
-      <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+      <XpCard />
+
+      <section className="card p-4">
+        <h2 className="font-heading text-base font-semibold">Abzeichen</h2>
+        <p className="mt-1 text-xs text-muted">Werden nur durch deine Aktivität verdient – nicht kaufbar.</p>
+        <div className="mt-3">
+          <BadgeGrid />
+        </div>
+      </section>
+
+      <section className="card p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-base font-semibold">NOX Lifetime</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              {license.kind === "lifetime"
+                ? "Dauerhaft freigeschaltet – danke!"
+                : license.kind === "trial"
+                  ? `Testphase: noch ${license.daysLeft} ${license.daysLeft === 1 ? "Tag" : "Tage"}`
+                  : license.kind === "expired"
+                    ? "Testphase abgelaufen"
+                    : "Wird geprüft…"}
+            </p>
+          </div>
+          {license.kind !== "lifetime" ? (
+            <Button size="sm" onClick={onOpenPaywall}>
+              <Crown className="size-3.5" /> Freischalten
+            </Button>
+          ) : (
+            <Crown className="size-5 text-warn" />
+          )}
+        </div>
+      </section>
+
+      <section className="card p-4">
         <h2 className="font-heading text-base font-semibold">Erscheinung</h2>
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-md bg-surface-2 p-1">
           {(["dark", "light"] as ThemeMode[]).map((t) => (
@@ -118,10 +160,14 @@ export function StatsView({ date }: Props) {
         <div className="mt-3 flex flex-wrap gap-2">
           {ACCENTS.map((a) => {
             const active = (profile.accent ?? "white") === a.id;
+            const need = ACCENT_UNLOCK_LEVEL[a.id] ?? 1;
+            const locked = level < need;
             return (
               <button
                 key={a.id}
                 type="button"
+                disabled={locked}
+                title={locked ? `Ab Level ${need}` : a.label}
                 onClick={() => updateProfile({ accent: a.id })}
                 className={`flex h-10 items-center gap-2 rounded-full px-3 text-xs font-medium ${
                   active ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted"
@@ -129,13 +175,19 @@ export function StatsView({ date }: Props) {
               >
                 <span className="size-3.5 rounded-full ring-1 ring-white/20" style={{ background: a.color }} />
                 {a.label}
+                {locked ? (
+                  <span className="flex items-center gap-0.5 text-[10px] text-subtle">
+                    <Lock className="size-3" />
+                    Lv {need}
+                  </span>
+                ) : null}
               </button>
             );
           })}
         </div>
       </section>
 
-      <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+      <section className="card p-4">
         <h2 className="font-heading text-base font-semibold">Profil</h2>
         <div className="mt-3 flex flex-col gap-3">
           <Field label="Name">
@@ -161,15 +213,18 @@ export function StatsView({ date }: Props) {
             <Field label="Gewicht kg">
               <Input type="number" min={40} max={250} step={0.1} value={weight}
                 onChange={(e) => setWeight(e.target.value)}
-                onBlur={() => { const kg = Number(weight); if (kg > 0) logBodyWeight(date, kg); }} />
+                onBlur={() => { const kg = Number(weight); if (kg > 0) { logBodyWeight(date, kg); rewardWeight(date); } }} />
             </Field>
           </div>
         </div>
       </section>
 
-      <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
-        <h2 className="font-heading text-base font-semibold">Essen-Erkennung</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Optionaler API-Key nur für Foto. Alltag offline.</p>
+      <section className="card p-4">
+        <h2 className="font-heading text-base font-semibold">Eigener KI-Key (optional)</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          Nur für Fortgeschrittene: Foto-Erkennung läuft normalerweise über den NOX-Server. Ein eigener OpenAI-Key wird
+          nur auf diesem Gerät gespeichert und direkt an OpenAI gesendet.
+        </p>
         <div className="mt-3 flex flex-col gap-2">
           <Field label="OpenAI / DeepSeek Key">
             <Input type="password" autoComplete="off" placeholder="sk-…" value={keyDraft}
@@ -182,7 +237,7 @@ export function StatsView({ date }: Props) {
         </div>
       </section>
 
-      <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+      <section className="card p-4">
         <h2 className="font-heading text-base font-semibold">Tagesziele</h2>
         <p className="mt-1 text-xs text-muted">Grundumsatz + Alltag ≈ {fmt(tdee)} kcal.</p>
         <div className="mt-3 flex flex-col gap-3">
@@ -199,7 +254,7 @@ export function StatsView({ date }: Props) {
       </section>
 
       {history.length > 0 ? (
-        <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+        <section className="card p-4">
           <h2 className="font-heading text-base font-semibold">Gewicht</h2>
           <ul className="mt-3 flex flex-col gap-2">
             {history.map((h) => (
@@ -212,7 +267,7 @@ export function StatsView({ date }: Props) {
         </section>
       ) : null}
 
-      <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+      <section className="card p-4">
         <h2 className="font-heading text-base font-semibold">Backups</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           Name vergeben, speichern, später aus der Liste wiederherstellen – alles in der App, kein Dateisystem-Suchspiel.
@@ -250,6 +305,39 @@ export function StatsView({ date }: Props) {
           )}
         </div>
         <Button className="mt-4" variant="danger" onClick={() => { resetToday(date); toast.success("Heutiges Log geleert."); }}>Heute zurücksetzen</Button>
+        <Button
+          className="mt-2 ml-2"
+          variant="secondary"
+          onClick={async () => {
+            const json = JSON.stringify(exportBackup(), null, 2);
+            try {
+              await navigator.clipboard.writeText(json);
+              toast.success("Alle Daten als JSON in die Zwischenablage kopiert");
+            } catch {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+              a.download = `nox-backup-${date}.json`;
+              a.click();
+            }
+          }}
+        >
+          Daten exportieren
+        </Button>
+      </section>
+
+      <section className="card p-4">
+        <h2 className="font-heading text-base font-semibold">Rechtliches & Hilfe</h2>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button variant="secondary" size="sm" onClick={() => openExternal(APP_CONFIG.privacyPolicyUrl)}>Datenschutz</Button>
+          <Button variant="secondary" size="sm" onClick={() => openExternal(APP_CONFIG.termsUrl)}>AGB</Button>
+          <Button variant="secondary" size="sm" onClick={() => openExternal(APP_CONFIG.imprintUrl)}>Impressum</Button>
+          <Button variant="secondary" size="sm" onClick={() => openExternal(`mailto:${APP_CONFIG.supportEmail}`)}>Support</Button>
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-subtle">
+          NOX ersetzt keine ärztliche oder ernährungsmedizinische Beratung. Deine Trainings- und Ernährungsdaten werden
+          lokal auf deinem Gerät gespeichert. Für Lebensmittelsuche, Foto-Erkennung und die Testphase werden nur die
+          dafür nötigen Daten übertragen (siehe Datenschutz). Version {__APP_VERSION__}
+        </p>
       </section>
     </div>
   );
