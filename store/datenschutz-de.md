@@ -19,12 +19,17 @@ Nutzerkonto. Wir setzen **kein Tracking, keine Werbung und keine Analyse-SDKs** 
 |-------|-------|-----------|-----------------|
 | Testphase (14 Tage) & Schutz vor Missbrauch | pseudonymer Geräte-Schlüssel (SHA-256-Hash einer App-spezifischen Geräte-ID, z. B. Android-ID bzw. zufällige ID im iOS-Schlüsselbund), Plattform, Zeitpunkt des Erststarts | NOX-Server ([Hoster, Standort]) | Art. 6 Abs. 1 lit. b DSGVO (Vertrag), lit. f (Missbrauchsschutz) |
 | Lebensmittelsuche | eingegebener Suchbegriff / Barcode | Open Food Facts (Frankreich), USDA FoodData Central (USA) | Art. 6 Abs. 1 lit. b DSGVO |
-| Foto-Erkennung (nur wenn du sie nutzt) | das von dir ausgewählte Foto (komprimiert) | NOX-Server → KI-Anbieter [OpenAI, L.L.C., USA] zur Analyse; keine Speicherung auf dem NOX-Server | Art. 6 Abs. 1 lit. b DSGVO; Drittlandübermittlung auf Basis von EU-Standardvertragsklauseln / EU-US Data Privacy Framework |
+| Foto-Erkennung (optional, nur wenn du sie nutzt und deinen eigenen OpenAI-Key hinterlegst) | das von dir ausgewählte Foto (komprimiert) und dein OpenAI-API-Key | **direkt** von deinem Gerät an OpenAI, L.L.C. (USA) über dein eigenes OpenAI-Konto – der NOX-Server erhält weder Foto noch Key. Es gelten die Datenschutzbestimmungen von OpenAI (openai.com/policies). | Art. 6 Abs. 1 lit. b DSGVO; Drittlandübermittlung durch dich an OpenAI auf Basis des EU-US Data Privacy Framework |
 | In-App-Kauf | Kaufbeleg, pseudonyme App-User-ID (= Geräte-Schlüssel) | Google (Play Billing) bzw. Apple (StoreKit), RevenueCat Inc. (USA) zur Kaufvalidierung | Art. 6 Abs. 1 lit. b DSGVO |
 | Krypto-Zahlung (nur Web/Direkt-Version) | Zahlungsreferenz, Betrag, öffentliche Wallet-Adresse/Transaktion (öffentlich auf der Solana-Blockchain) | NOX-Server, Solana-RPC-Anbieter [Name], CoinGecko (Kursabfrage, ohne personenbezogene Daten) | Art. 6 Abs. 1 lit. b DSGVO |
 | Server-Logs | IP-Adresse, Zeitpunkt, Anfrage (max. [7] Tage) | Hoster | Art. 6 Abs. 1 lit. f DSGVO (Betriebssicherheit) |
 
 Kamera und Fotos werden nur nach deiner Zustimmung und nur zum Scannen von Barcodes bzw. zur Foto-Erkennung genutzt.
+
+**Eigener OpenAI-Key:** Den Key gibst du freiwillig in der App ein (Profil → Eigener OpenAI-Key). Er wird nur verschlüsselt
+auf deinem Gerät gespeichert (Android Keystore / iOS-Schlüsselbund), nicht in Backups/Exporten übernommen, nie an den
+NOX-Server übertragen und kann jederzeit mit „Entfernen“ gelöscht werden. Ohne Key ist die Foto-Erkennung deaktiviert;
+Barcode-Scan und Lebensmittelsuche funktionieren weiter. Kosten der OpenAI-Nutzung trägst du direkt bei OpenAI.
 
 ## 4. Speicherdauer
 Lokale Daten: bis du sie in der App löschst oder die App deinstallierst. Geräte-Schlüssel und Lizenzstatus auf dem
