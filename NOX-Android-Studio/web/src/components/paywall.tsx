@@ -3,9 +3,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CryptoCheckout } from "@/components/crypto-checkout";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AdminDialog, KeyRedeemForm } from "@/components/license-actions";
 import { APP_CONFIG } from "@/config/app-config";
-import { apiPost, hasBackend } from "@/lib/api";
 import { getLifetimeProduct, iapAvailable, purchaseLifetime, restorePurchases } from "@/lib/iap";
 import { canRedeemLicenseCode, showCryptoCheckout, useLicenseStatus, useLicenseStore } from "@/lib/license";
 import { openExternal } from "@/lib/platform";
@@ -21,11 +20,10 @@ export function PaywallContent({ onClose }: { onClose?: () => void }) {
   const status = useLicenseStatus();
   const deviceKey = useLicenseStore((s) => s.deviceKey);
   const setLifetime = useLicenseStore((s) => s.setLifetime);
-  const redeemToken = useLicenseStore((s) => s.redeemToken);
   const [price, setPrice] = useState<string>(`${APP_CONFIG.pricing.lifetimeEur.toFixed(2).replace(".", ",")} €`);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState("");
   const [showCode, setShowCode] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   useEffect(() => {
     if (!iapAvailable() || !deviceKey) return;
@@ -60,29 +58,6 @@ export function PaywallContent({ onClose }: { onClose?: () => void }) {
       } else toast.message("Kein Kauf gefunden");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Wiederherstellen fehlgeschlagen");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function redeem() {
-    const v = code.trim();
-    if (!v) return;
-    setBusy(true);
-    try {
-      if (v.includes(".") && redeemToken(v)) {
-        toast.success("Freigeschaltet!");
-        onClose?.();
-        return;
-      }
-      if (!hasBackend()) throw new Error("Code-Einlösung braucht eine Internetverbindung zum NOX-Server.");
-      const res = await apiPost<{ licenseToken: string }>("/v1/license/redeem", { code: v, deviceKey });
-      if (redeemToken(res.licenseToken)) {
-        toast.success("Code eingelöst – NOX ist dauerhaft freigeschaltet!");
-        onClose?.();
-      } else throw new Error("Code ungültig");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Code ungültig");
     } finally {
       setBusy(false);
     }
@@ -131,6 +106,17 @@ export function PaywallContent({ onClose }: { onClose?: () => void }) {
             </>
           ) : null}
 
+          {canRedeemLicenseCode() ? (
+            showCode ? (
+              <div className="rounded-2xl bg-surface-2/60 p-3">
+                <KeyRedeemForm onDone={() => onClose?.()} />
+              </div>
+            ) : (
+              <Button variant="outline" size="lg" onClick={() => setShowCode(true)}>
+                <KeyRound className="size-4" /> Key eingeben
+              </Button>
+            )
+          ) : null}
           {showCryptoCheckout() ? (
             <div className="rounded-2xl bg-surface-2/60 p-3">
               <p className="mb-2 text-xs font-semibold text-muted">Mit Krypto bezahlen (Solana)</p>
@@ -138,20 +124,6 @@ export function PaywallContent({ onClose }: { onClose?: () => void }) {
             </div>
           ) : null}
 
-          {canRedeemLicenseCode() ? (
-            showCode ? (
-              <div className="flex gap-2">
-                <Input placeholder="Lizenz-Code" value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" />
-                <Button onClick={redeem} disabled={busy || !code.trim()}>
-                  Einlösen
-                </Button>
-              </div>
-            ) : (
-              <button type="button" onClick={() => setShowCode(true)} className="flex items-center justify-center gap-1.5 text-xs text-muted">
-                <KeyRound className="size-3.5" /> Lizenz-Code einlösen
-              </button>
-            )
-          ) : null}
         </>
       ) : null}
 
@@ -170,6 +142,12 @@ export function PaywallContent({ onClose }: { onClose?: () => void }) {
           Deine Daten bleiben erhalten. Unter „Profil“ kannst du sie jederzeit exportieren.
         </p>
       ) : null}
+      {canRedeemLicenseCode() && status.kind !== "lifetime" ? (
+        <button type="button" onClick={() => setAdminOpen(true)} className="text-center text-[11px] text-subtle underline-offset-2 hover:underline">
+          Admin-Login
+        </button>
+      ) : null}
+      <AdminDialog open={adminOpen} onOpenChange={(o) => { setAdminOpen(o); if (!o && useLicenseStore.getState().lifetimeSource) onClose?.(); }} />
     </div>
   );
 }

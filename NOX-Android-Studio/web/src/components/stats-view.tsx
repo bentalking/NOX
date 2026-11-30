@@ -1,4 +1,4 @@
-import { Crown, Lock } from "lucide-react";
+import { Crown, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { BadgeGrid, useLevel, XpCard } from "@/components/gamification-ui";
 import { PageHeader } from "@/components/ui/card";
 import { APP_CONFIG } from "@/config/app-config";
 import { ACCENT_UNLOCK_LEVEL } from "@/lib/gamification";
-import { useLicenseStatus } from "@/lib/license";
+import { canRedeemLicenseCode, useLicenseStatus, useLicenseStore } from "@/lib/license";
+import { AdminDialog, KeyDialog } from "@/components/license-actions";
 import { openExternal } from "@/lib/platform";
 import { rewardWeight } from "@/lib/rewards";
 
@@ -51,6 +52,9 @@ function formatBackupDate(ts: number) {
 export function StatsView({ date, onOpenPaywall }: Props) {
   const { level } = useLevel();
   const license = useLicenseStatus();
+  const deviceKey = useLicenseStore((s) => s.deviceKey);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const exportBackup = useAppStore((s) => s.exportBackup);
   const profile = useAppStore((s) => s.profile);
   const deepseekKey = useAppStore((s) => s.deepseekKey);
@@ -139,6 +143,37 @@ export function StatsView({ date, onOpenPaywall }: Props) {
             <Crown className="size-5 text-warn" />
           )}
         </div>
+        {license.kind === "lifetime" ? (
+          <p className="mt-2 text-[11px] text-subtle">
+            Freigeschaltet über:{" "}
+            {{ iap: "Store-Kauf", crypto: "Krypto-Zahlung", manual: "Lizenz-Key", giveaway: "Giveaway-Key", admin: "Admin-Login" }[license.source]}
+          </p>
+        ) : null}
+        {canRedeemLicenseCode() && license.kind !== "lifetime" ? (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button variant="outline" onClick={() => setKeyOpen(true)}>
+              <KeyRound className="size-4" /> Key eingeben
+            </Button>
+            <Button variant="ghost" onClick={() => setAdminOpen(true)}>
+              <ShieldCheck className="size-4" /> Admin-Login
+            </Button>
+          </div>
+        ) : null}
+        {deviceKey ? (
+          <button
+            type="button"
+            className="mt-3 w-full truncate text-left font-mono text-[10px] text-subtle"
+            onClick={() => {
+              void navigator.clipboard?.writeText(deviceKey);
+              toast.success("Geräte-ID kopiert");
+            }}
+            title="Geräte-ID kopieren (für Support / Admin-Freischaltung)"
+          >
+            Geräte-ID: {deviceKey.slice(0, 16)}… (tippen zum Kopieren)
+          </button>
+        ) : null}
+        <KeyDialog open={keyOpen} onOpenChange={setKeyOpen} />
+        <AdminDialog open={adminOpen} onOpenChange={setAdminOpen} />
       </section>
 
       <section className="card p-4">
