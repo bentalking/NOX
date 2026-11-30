@@ -14,7 +14,7 @@ mehr verwendet.
 | 5 | **RevenueCat**-Konto (kostenlos bis 2.500 $ Umsatz/Monat), Play- & App-Store-Anbindung, Public SDK Keys | – | In-App-Kauf |
 | 6 | IAP-Produkt **`nox_lifetime_unlock`** (Nicht-Verbrauchsartikel, 4,99 €/5 € Preisstufe) in Play Console + App Store Connect, Entitlement **`lifetime`** in RevenueCat | – | 5-€-Freischaltung |
 | 7 | **Server** hosten (`/server`, Node ≥20; z. B. Hetzner, Fly.io, Railway, Render) + Domain mit HTTPS | ab ~5 €/Monat | Trial-Bindung, Foto-KI, Krypto-Zahlung |
-| 8 | ~~OpenAI-Key auf dem Server~~ – **nicht mehr nötig** (ab 1.2.1 trägt jeder Kunde seinen eigenen OpenAI-Key in der App ein) | 0 € für dich | Foto-Erkennung |
+| 8 | ~~OpenAI-Key auf dem Server~~ – **nicht mehr nötig** (ab 1.2.2 trägt jeder Kunde seinen eigenen KI-Key in der App ein – Standard Groq, kostenlos) | 0 € für dich | Foto-Erkennung |
 | 9 | **USDA API-Key** (kostenlos) | – | Lebensmittel-Suche (DEMO_KEY ist stark limitiert) |
 | 10 | **Solana-RPC** (z. B. Helius Free Tier) | kostenlos/gering | Zahlungsprüfung |
 | 11 | **Wallet-Adresse** bestätigen: `A1UDwBZppAHXU7bZvtxiuE1wYC49d8GADjCizBSjzTgs` (SOL + USDC) | – | Krypto-Empfang |
