@@ -1,6 +1,10 @@
 import { Check, ChevronRight, Dumbbell, Utensils } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { QuestList, XpCard } from "@/components/gamification-ui";
 import { MacroRing } from "@/components/macro-ring";
+import { PageHeader } from "@/components/ui/card";
+import { hapticTap } from "@/lib/platform";
+import { dailyQuests, rewardSet } from "@/lib/rewards";
 import { Button } from "@/components/ui/button";
 import { formatLongDate, greeting } from "@/lib/date";
 import { countCompletedSets, remaining, setKey, sumFoods } from "@/lib/macros";
@@ -43,16 +47,12 @@ export function Dashboard({ date, weekday }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="pt-1">
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">
-          {formatLongDate(date)}
-        </p>
-        <h1 className="mt-1 font-heading text-3xl font-semibold tracking-tight">
-          {greeting()}, {profile.name}
-        </h1>
-      </header>
+      <PageHeader eyebrow={formatLongDate(date)} title={`${greeting()}, ${profile.name}`} />
 
-      <section className="rounded-xl bg-surface px-4 py-5 shadow-[var(--shadow-border)]">
+      <XpCard />
+      <QuestList quests={dailyQuests(date)} />
+
+      <section className="card px-4 py-5">
         <div className="flex items-end justify-between px-1">
           <h2 className="font-heading text-base font-semibold">Heute noch</h2>
           <Link
@@ -92,7 +92,7 @@ export function Dashboard({ date, weekday }: Props) {
         </div>
       </section>
 
-      <section className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+      <section className="card p-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-medium tracking-wide text-muted uppercase">
@@ -144,7 +144,11 @@ export function Dashboard({ date, weekday }: Props) {
                         <button
                           key={i}
                           type="button"
-                          onClick={() => toggleSet(date, ex.id, i)}
+                          onClick={() => {
+                            void hapticTap();
+                            toggleSet(date, ex.id, i);
+                            if (!on) rewardSet(date, setKey(ex.id, i));
+                          }}
                           className={`size-9 rounded-sm text-[11px] font-semibold tabular-nums transition-colors ${
                             on
                               ? "bg-primary text-primary-fg"

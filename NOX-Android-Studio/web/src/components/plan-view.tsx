@@ -1,4 +1,4 @@
-import { Check, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Plus, SlidersHorizontal, Sparkles, Trash2, Trophy } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,11 @@ import { WEEKDAYS } from "@/lib/date";
 import { countCompletedSets, setKey } from "@/lib/macros";
 import { useAppStore } from "@/lib/store";
 import type { Exercise, WorkoutDay } from "@/lib/types";
+import { PlanConfigDialog, planSummary } from "@/components/plan-config";
+import { PageHeader } from "@/components/ui/card";
+import { ProgressBar } from "@/components/ui/progress";
+import { hapticTap } from "@/lib/platform";
+import { rewardSet, rewardWorkout } from "@/lib/rewards";
 
 type Props = { date: string; weekday: number };
 
@@ -29,34 +34,64 @@ export function PlanView({ date, weekday }: Props) {
   const [editing, setEditing] = useState<Exercise | null>(null);
   const [dayOpen, setDayOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const planConfig = useAppStore((s) => s.planConfig);
+  const setWorkoutDone = useAppStore((s) => s.setWorkoutDone);
 
-  const day = plan.find((d) => d.weekday === selected) ?? plan[0];
-  if (!day) return null;
+  const day: WorkoutDay | undefined = plan.find((d) => d.weekday === selected) ?? plan[0];
   const isToday = selected === weekday;
   const dayLog = log ?? { date, foods: [], completedSets: {} };
-  const totalSets = day.exercises.reduce((n, e) => n + e.sets, 0);
-  const doneSets = day.exercises.reduce(
-    (n, e) =>
-      n +
-      countCompletedSets(
-        isToday ? dayLog : { date, foods: [], completedSets: {} },
-        e.id,
-        e.sets,
-      ),
+  const exercises = day?.exercises ?? [];
+  const totalSets = exercises.reduce((n, e) => n + e.sets, 0);
+  const doneSets = exercises.reduce(
+    (n, e) => n + countCompletedSets(isToday ? dayLog : { date, foods: [], completedSets: {} }, e.id, e.sets),
     0,
   );
-  const canCopy = !day.rest && day.exercises.length > 0;
+  const canCopy = Boolean(day && !day.rest && exercises.length > 0);
+  const workoutDone = Boolean(isToday && dayLog.workoutDone);
+
+  function finishWorkout() {
+    if (!day) return;
+    setWorkoutDone(date, true);
+    rewardWorkout(date, day.name);
+  }
+
+  if (!day) return null;
 
   return (
     <div className="flex flex-col gap-5">
-      <header>
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">
-          Trainingsplan
-        </p>
-        <h1 className="mt-1 font-heading text-3xl font-semibold tracking-tight">
-          {day.name}
-        </h1>
-      </header>
+      <PageHeader
+        eyebrow={isToday ? "Trainingsplan · Heute" : "Trainingsplan"}
+        title={day.name}
+        right={
+          <Button size="icon-sm" variant="secondary" onClick={() => setConfigOpen(true)} aria-label="Plan konfigurieren">
+            <SlidersHorizontal className="size-4" />
+          </Button>
+        }
+      />
+
+      {planConfig ? (
+        <button
+          type="button"
+          onClick={() => setConfigOpen(true)}
+          className="tap -mt-2 truncate text-left text-xs text-muted"
+        >
+          {planSummary(planConfig)} · <span className="text-primary">ändern</span>
+        </button>
+      ) : (
+        <div className="card flex items-center gap-3 p-4">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-fg">
+            <Sparkles className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Plan in 30 Sekunden konfigurieren</p>
+            <p className="text-xs text-muted">Ziel, Tage, Split & Equipment wählen · +50 XP</p>
+          </div>
+          <Button size="sm" onClick={() => setConfigOpen(true)}>
+            Start
+          </Button>
+        </div>
+      )}
 
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {WEEKDAYS.map((w) => {
@@ -98,7 +133,7 @@ export function PlanView({ date, weekday }: Props) {
       </div>
 
       {dayTemplates.length > 0 ? (
-        <div className="rounded-xl bg-surface p-3 shadow-[var(--shadow-border)]">
+        <div className="card p-3">
           <p className="mb-2 text-xs font-medium text-muted">Gespeicherte Vorlagen</p>
           <div className="flex flex-wrap gap-2">
             {dayTemplates.map((t) => (
@@ -134,7 +169,7 @@ export function PlanView({ date, weekday }: Props) {
       ) : null}
 
       {day.rest ? (
-        <div className="rounded-xl bg-surface px-4 py-8 text-center shadow-[var(--shadow-border)]">
+        <div className="card px-4 py-8 text-center">
           <p className="font-heading text-lg font-semibold">Ruhetag</p>
           <p className="mt-1 text-sm text-muted">
             Übungen hinzufügen oder eine Vorlage tippen.
@@ -147,9 +182,20 @@ export function PlanView({ date, weekday }: Props) {
       ) : (
         <>
           {isToday ? (
-            <p className="text-xs text-muted tabular-nums">
-              {doneSets}/{totalSets} Sätze heute
-            </p>
+            <div className="card p-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold">{workoutDone ? "Training abgeschlossen 🎉" : "Heutiger Fortschritt"}</span>
+                <span className="text-xs text-muted tabular-nums">
+                  {doneSets}/{totalSets} Sätze
+                </span>
+              </div>
+              <ProgressBar value={totalSets ? doneSets / totalSets : 0} shine={workoutDone} className="mt-2.5" />
+              {!workoutDone ? (
+                <Button className="mt-3 w-full" variant={doneSets > 0 ? "default" : "secondary"} onClick={finishWorkout} disabled={doneSets === 0}>
+                  <Trophy className="size-4" /> Training abschließen · +60 XP
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <p className="text-xs text-muted">
               Gewichte anpassen. Abhaken geht am Trainingstag.
@@ -162,7 +208,12 @@ export function PlanView({ date, weekday }: Props) {
                 exercise={ex}
                 interactive={isToday}
                 completed={dayLog.completedSets}
-                onToggle={(i) => toggleSet(date, ex.id, i)}
+                onToggle={(i) => {
+                  void hapticTap();
+                  const wasOn = Boolean(dayLog.completedSets[setKey(ex.id, i)]);
+                  toggleSet(date, ex.id, i);
+                  if (!wasOn) rewardSet(date, setKey(ex.id, i));
+                }}
                 onWeight={(kg) => updateExercise(day.id, ex.id, { weightKg: kg })}
                 onEdit={() => setEditing(ex)}
               />
@@ -199,6 +250,10 @@ export function PlanView({ date, weekday }: Props) {
             setDayOpen(false);
           }}
         />
+      </Dialog>
+
+      <Dialog open={configOpen} onOpenChange={setConfigOpen}>
+        {configOpen ? <PlanConfigDialog onDone={() => setConfigOpen(false)} /> : null}
       </Dialog>
 
       <Dialog open={copyOpen} onOpenChange={setCopyOpen}>
@@ -265,7 +320,7 @@ function ExerciseCard({
   onEdit: () => void;
 }) {
   return (
-    <li className="rounded-xl bg-surface p-4 shadow-[var(--shadow-border)]">
+    <li className="card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium">{exercise.name}</p>
