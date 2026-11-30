@@ -65,3 +65,11 @@ export const WEEKDAYS = [
   { id: 6, short: "Sa", label: "Samstag" },
   { id: 0, short: "So", label: "Sonntag" },
 ] as const;
+
+/** Datumsschlüssel um n Tage verschieben (lokale Zeit). */
+export function addDays(dateKey: string, n: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, (m ?? 1) - 1, d ?? 1);
+  dt.setDate(dt.getDate() + n);
+  return todayKey(dt);
+}
