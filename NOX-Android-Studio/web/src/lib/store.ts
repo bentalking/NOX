@@ -239,18 +239,17 @@ export const useAppStore = create<AppState>()(
           plan: s.plan,
           logs: s.logs,
           dayTemplates: s.dayTemplates,
-          deepseekKey: s.deepseekKey || undefined,
+          // OpenAI-Key wird NIE exportiert (liegt nur im sicheren Gerätespeicher)
         };
       },
-      importBackup: (data, opts) => {
+      importBackup: (data, _opts) => {
         if (!data || data.version !== 1) return;
         set((s) => ({
           profile: migrateProfile(data.profile),
           plan: Array.isArray(data.plan) ? data.plan : s.plan,
           logs: data.logs && typeof data.logs === "object" ? data.logs : s.logs,
           dayTemplates: Array.isArray(data.dayTemplates) ? data.dayTemplates : s.dayTemplates,
-          deepseekKey:
-            opts?.includeKey && typeof data.deepseekKey === "string" ? data.deepseekKey : s.deepseekKey,
+          deepseekKey: s.deepseekKey, // Keys aus Backups werden ignoriert
         }));
       },
       saveNamedBackup: (name) => {
