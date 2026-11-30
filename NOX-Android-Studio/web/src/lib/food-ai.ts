@@ -36,6 +36,11 @@ function extractJson(text: string): unknown {
 }
 
 function normalizeItems(raw: unknown): ParsedFood[] {
+  // Akzeptiert [..] oder {"items":[..]} / {"foods":[..]} (json_object-Antworten)
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const o = raw as Record<string, unknown>;
+    raw = o.items ?? o.foods ?? o.lebensmittel ?? Object.values(o).find(Array.isArray);
+  }
   if (!Array.isArray(raw)) return [];
   const out: ParsedFood[] = [];
   for (const row of raw) {
@@ -99,7 +104,8 @@ export async function analyzeFoodWithAI(
             : res.status === 429
               ? `${endpoint.label}: Rate-Limit`
               : `${endpoint.label}: Fehler ${res.status}`;
-        lastError = new Error(`${msg}. ${body.slice(0, 80)}`);
+        void body; // Upstream-Text nicht anzeigen (kann den Key enthalten)
+        lastError = new Error(msg);
         if (res.status === 401 || res.status === 403) continue;
         throw lastError;
       }
@@ -151,10 +157,10 @@ export async function analyzeFoodPhotoWithAI(
   });
 
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    if (res.status === 401) throw new Error("API-Key ungültig.");
-    if (res.status === 429) throw new Error("Rate-Limit – später erneut versuchen.");
-    throw new Error(`Foto-Analyse fehlgeschlagen (${res.status}). ${body.slice(0, 80)}`);
+    // Upstream-Text bewusst nicht übernehmen (OpenAI wiederholt darin Teile des Keys)
+    if (res.status === 401) throw new Error("OpenAI hat deinen Key abgelehnt – bitte unter Profil → Eigener OpenAI-Key prüfen.");
+    if (res.status === 429) throw new Error("OpenAI-Limit erreicht oder kein Guthaben auf deinem OpenAI-Konto.");
+    throw new Error(`Foto-Analyse fehlgeschlagen (OpenAI ${res.status}).`);
   }
 
   const data = (await res.json()) as {

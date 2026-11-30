@@ -14,6 +14,7 @@ import { APP_CONFIG } from "@/config/app-config";
 import { ACCENT_UNLOCK_LEVEL } from "@/lib/gamification";
 import { canRedeemLicenseCode, useLicenseStatus, useLicenseStore } from "@/lib/license";
 import { AdminDialog, KeyDialog } from "@/components/license-actions";
+import { OpenAiKeyForm } from "@/components/openai-key";
 import { openExternal } from "@/lib/platform";
 import { rewardWeight } from "@/lib/rewards";
 
@@ -57,8 +58,6 @@ export function StatsView({ date, onOpenPaywall }: Props) {
   const [adminOpen, setAdminOpen] = useState(false);
   const exportBackup = useAppStore((s) => s.exportBackup);
   const profile = useAppStore((s) => s.profile);
-  const deepseekKey = useAppStore((s) => s.deepseekKey);
-  const setDeepseekKey = useAppStore((s) => s.setDeepseekKey);
   const updateProfile = useAppStore((s) => s.updateProfile);
   const logBodyWeight = useAppStore((s) => s.logBodyWeight);
   const resetToday = useAppStore((s) => s.resetToday);
@@ -68,7 +67,6 @@ export function StatsView({ date, onOpenPaywall }: Props) {
   const removeNamedBackup = useAppStore((s) => s.removeNamedBackup);
   const logs = useAppStore((s) => s.logs);
   const [weight, setWeight] = useState(String(profile.weightKg));
-  const [keyDraft, setKeyDraft] = useState(deepseekKey);
   const [backupName, setBackupName] = useState("");
   const [selectedId, setSelectedId] = useState("");
 
@@ -255,21 +253,8 @@ export function StatsView({ date, onOpenPaywall }: Props) {
       </section>
 
       <section className="card p-4">
-        <h2 className="font-heading text-base font-semibold">Eigener KI-Key (optional)</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">
-          Nur für Fortgeschrittene: Foto-Erkennung läuft normalerweise über den NOX-Server. Ein eigener OpenAI-Key wird
-          nur auf diesem Gerät gespeichert und direkt an OpenAI gesendet.
-        </p>
-        <div className="mt-3 flex flex-col gap-2">
-          <Field label="OpenAI / DeepSeek Key">
-            <Input type="password" autoComplete="off" placeholder="sk-…" value={keyDraft}
-              onChange={(e) => setKeyDraft(e.target.value)} />
-          </Field>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => { setDeepseekKey(keyDraft.trim()); toast.success(keyDraft.trim() ? "Key gespeichert." : "Key entfernt."); }}>Speichern</Button>
-            {deepseekKey ? (<Button variant="ghost" onClick={() => { setKeyDraft(""); setDeepseekKey(""); toast.success("Key gelöscht."); }}>Löschen</Button>) : null}
-          </div>
-        </div>
+        <h2 className="mb-2 font-heading text-base font-semibold">Eigener OpenAI-Key</h2>
+        <OpenAiKeyForm />
       </section>
 
       <section className="card p-4">
