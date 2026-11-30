@@ -73,3 +73,20 @@ Umgesetzt:
   ignoriert (späteste gesehene Zeit zählt).
 - Empfohlene Ausbaustufe: Play Integrity API / Apple App Attest serverseitig prüfen (TODO im Server markiert).
 Restrisiko: Werksreset bzw. gerootete Geräte – bei 5 € Preis vertretbar.
+
+## 7. Wie bekommt der Kunde seine Freischaltung? (Stand 1.2.0)
+| Weg | Build | Ablauf | Key nötig? |
+|-----|-------|--------|-----------|
+| In-App-Kauf | Play/App Store | „Für 5 € freischalten“ → Google/Apple-Bezahldialog → sofort frei; „Kauf wiederherstellen“ bei Neuinstallation | nein |
+| Krypto in der App | Direct-APK (`npm run apk:direct`) | Freischalten → SOL oder USDC (Live-Kurs) → QR-Code scannen bzw. Adresse kopieren → App prüft automatisch → frei | nein |
+| Krypto auf der Webseite | `https://nox.34-46-254-155.sslip.io/pay` | Zahlung → Key wird groß angezeigt (Kopieren-Button) → in der App „Key eingeben“ | ja |
+| Giveaway | alle außer iOS-Store | Admin erzeugt Keys unter `/admin` oder per CLI → Gewinner tippt „Key eingeben“ | ja |
+| Admin (Albert) | alle außer iOS-Store | Profil → NOX Lifetime → „Admin-Login“ | nein |
+
+„Key eingeben“ steht im Freischalten-Fenster (auch auf dem Testphase-vorbei-Bildschirm) und unter Profil → NOX Lifetime.
+In iOS-Store-Builds sind Key-Eingabe und Admin-Login ausgeblendet (Apple-Richtlinie 3.1.1 verbietet eigene Freischaltcodes);
+zum Testen auf dem iPhone TestFlight/Sandbox-Käufe nutzen (kostenlos).
+
+Builds: `npm run apk:direct` (Sideload, Krypto in der App) · `npm run apk:store` / `android:release` (Play, nur IAP).
+Beide verwenden dieselbe App-ID `com.bentalking.nox` – eine Sideload-Version und die Play-Version lassen sich daher nicht
+gleichzeitig installieren (Signatur-Konflikt). Bei Bedarf eigene ID für die Direct-Version vergeben.
