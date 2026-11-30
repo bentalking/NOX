@@ -56,6 +56,19 @@ export type WorkoutDay = {
   exercises: Exercise[];
 };
 
+/** Gespeicherter Trainingsplan / Split (ganze Woche) mit Namen – erscheint in „Meine Splits“ */
+export type SavedPlan = {
+  id: string;
+  name: string;
+  days: WorkoutDay[];
+  createdAt: number;
+  updatedAt: number;
+  /** woher der Eintrag stammt: selbst gespeichert, automatisch übernommen (Update/Migration), Backup, Import */
+  source: "user" | "auto" | "migrated" | "backup" | "import";
+  /** Inhalts-Fingerabdruck zum Entdoppeln (gleicher Plan → kein zweiter Eintrag) */
+  fingerprint: string;
+};
+
 export type DayTemplate = {
   id: string;
   name: string;
@@ -121,6 +134,8 @@ export type NoxBackup = {
   plan: WorkoutDay[];
   logs: Record<string, DayLog>;
   dayTemplates: DayTemplate[];
+  /** seit 1.2.3: „Meine Splits“ */
+  savedPlans?: SavedPlan[];
   deepseekKey?: string;
 };
 
