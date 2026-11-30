@@ -1,0 +1,218 @@
+{
+ "version": 1,
+ "exportedAt": "2026-10-20T10:00:00.000Z",
+ "profile": {
+  "name": "Albert",
+  "sex": "male",
+  "age": 25,
+  "weightKg": 80,
+  "heightCm": 180,
+  "activity": "moderate",
+  "goal": "maintain",
+  "calorieGoal": 2500,
+  "proteinGoal": 180,
+  "carbGoal": 250,
+  "fatGoal": 70
+ },
+ "plan": [
+  {
+   "id": "day-1",
+   "weekday": 1,
+   "name": "Brust Rücken",
+   "rest": false,
+   "exercises": [
+    {
+     "id": "exmo1",
+     "name": "Butterfly",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 42,
+     "notes": ""
+    },
+    {
+     "id": "exmo2",
+     "name": "Schrägbank",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 40,
+     "notes": ""
+    },
+    {
+     "id": "exmo3",
+     "name": "Seitliche Schulter",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 9,
+     "notes": ""
+    },
+    {
+     "id": "exmo4",
+     "name": "Latzug",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 34.5,
+     "notes": ""
+    },
+    {
+     "id": "exmo5",
+     "name": "Rudern",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 39,
+     "notes": ""
+    }
+   ]
+  },
+  {
+   "id": "day-2",
+   "weekday": 2,
+   "name": "Schultern Arme",
+   "rest": false,
+   "exercises": [
+    {
+     "id": "exdi1",
+     "name": "Vordere Schulter",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 30,
+     "notes": ""
+    },
+    {
+     "id": "exdi2",
+     "name": "Seitliche Schulter",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 9,
+     "notes": ""
+    },
+    {
+     "id": "exdi3",
+     "name": "Bizeps",
+     "sets": 3,
+     "reps": "10",
+     "weightKg": 40,
+     "notes": ""
+    },
+    {
+     "id": "exdi4",
+     "name": "Trizeps",
+     "sets": 3,
+     "reps": "10",
+     "weightKg": 10,
+     "notes": ""
+    }
+   ]
+  },
+  {
+   "id": "day-3",
+   "weekday": 3,
+   "name": "Ruhetag",
+   "rest": true,
+   "exercises": []
+  },
+  {
+   "id": "day-4",
+   "weekday": 4,
+   "name": "Ruhetag",
+   "rest": true,
+   "exercises": []
+  },
+  {
+   "id": "day-5",
+   "weekday": 5,
+   "name": "Brust Rücken",
+   "rest": false,
+   "exercises": [
+    {
+     "id": "frmo1",
+     "name": "Butterfly",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 42,
+     "notes": ""
+    },
+    {
+     "id": "frmo2",
+     "name": "Schrägbank",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 40,
+     "notes": ""
+    },
+    {
+     "id": "frmo3",
+     "name": "Seitliche Schulter",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 9,
+     "notes": ""
+    },
+    {
+     "id": "frmo4",
+     "name": "Latzug",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 34.5,
+     "notes": ""
+    },
+    {
+     "id": "frmo5",
+     "name": "Rudern",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 39,
+     "notes": ""
+    }
+   ]
+  },
+  {
+   "id": "day-6",
+   "weekday": 6,
+   "name": "Schultern Arme",
+   "rest": false,
+   "exercises": [
+    {
+     "id": "sadi1",
+     "name": "Vordere Schulter",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 30,
+     "notes": ""
+    },
+    {
+     "id": "sadi2",
+     "name": "Seitliche Schulter",
+     "sets": 2,
+     "reps": "10",
+     "weightKg": 9,
+     "notes": ""
+    },
+    {
+     "id": "sadi3",
+     "name": "Bizeps",
+     "sets": 3,
+     "reps": "10",
+     "weightKg": 40,
+     "notes": ""
+    },
+    {
+     "id": "sadi4",
+     "name": "Trizeps",
+     "sets": 3,
+     "reps": "10",
+     "weightKg": 10,
+     "notes": ""
+    }
+   ]
+  },
+  {
+   "id": "day-0",
+   "weekday": 0,
+   "name": "Ruhetag",
+   "rest": true,
+   "exercises": []
+  }
+ ],
+ "logs": {},
+ "dayTemplates": []
+}
