@@ -1,7 +1,7 @@
 import { Crown, Dumbbell, House, UserRound, Utensils } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useOpenAiKey } from "@/lib/openai-key";
+import { useAiKey } from "@/lib/ai-key";
 import { Dashboard } from "@/components/dashboard";
 import { FoodView } from "@/components/food-view";
 import { LevelChip } from "@/components/gamification-ui";
@@ -41,7 +41,7 @@ export function AppShell({ tab }: { tab: TabId }) {
   const navigate = useNavigate();
 
   useEffect(() => {
-    void useOpenAiKey.getState().load();
+    void useAiKey.getState().load();
   }, []);
 
   useEffect(() => {
