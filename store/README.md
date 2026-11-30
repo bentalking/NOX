@@ -90,3 +90,18 @@ zum Testen auf dem iPhone TestFlight/Sandbox-Käufe nutzen (kostenlos).
 Builds: `npm run apk:direct` (Sideload, Krypto in der App) · `npm run apk:store` / `android:release` (Play, nur IAP).
 Beide verwenden dieselbe App-ID `com.bentalking.nox` – eine Sideload-Version und die Play-Version lassen sich daher nicht
 gleichzeitig installieren (Signatur-Konflikt). Bei Bedarf eigene ID für die Direct-Version vergeben.
+
+## 8. Pläne/Splits überleben Updates (ab 1.2.3)
+- Speicher: localStorage-Schlüssel `nox-app-v1` (WebView-Origin `https://localhost`), jetzt **versioniert** (v2) mit Migrationskette
+  (`web/src/lib/plan-migrate.ts`). Alte Stände (v0, jede frühere Web-Version) werden migriert, nie gelöscht; vor jeder Migration
+  wird der Rohstand als `nox-app-v1.backup-v<alt>` gesichert.
+- Spiegel in Capacitor Preferences (nativ). Ist localStorage leer, wird beim Start daraus wiederhergestellt.
+- „Meine Splits“ (Plan-Tab): gespeicherte Pläne mit Namen; beim Update automatisch aus aktuellem Plan + benannten Backups
+  befüllt (Name des Nutzers gewinnt), entdoppelt per Fingerabdruck. Export/Import als Datei (`nox-plaene-JJJJ-MM-TT.json`),
+  Import akzeptiert auch alte Backups/Rohdaten.
+- **NIE ändern**: `appId` (com.bentalking.nox), `server.androidScheme/hostname` in `capacitor.config.ts`, Signaturschlüssel.
+  Direkt-APKs werden mit `android/nox-direct-debug.keystore` (oder `NOX_DIRECT_KEYSTORE`) signiert – nicht im Repo,
+  sicher aufbewahren (Kopie: `/workspace/nox-artifacts/signing/`). Ohne denselben Schlüssel kein Update über die alte Version.
+- Alte WebView-App (`com.nox.app.debug`, file://): anderes Paket + zufällige CI-Debug-Signatur → Android lässt keinen Zugriff
+  auf deren Speicher zu. Weg: in der alten App exportieren (falls vorhanden „Daten exportieren“) → in NOX „Datei importieren“
+  oder „Text einfügen“.
