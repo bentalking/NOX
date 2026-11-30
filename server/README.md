@@ -5,7 +5,7 @@ Node ≥ 20 (getestet mit 22/24), **keine npm-Abhängigkeiten**, ~40 MB RAM. Dat
 | Endpoint | Zweck |
 |----------|-------|
 | `POST /v1/trial/register` | Erststart je Geräte-Schlüssel → Trial überlebt Neuinstallation |
-| `POST /v1/vision/food` | Optionaler Foto-Proxy zu OpenAI. Key pro Anfrage im Header `X-OpenAI-Key` (wird nur für diesen Aufruf genutzt, nie gespeichert/geloggt), sonst optional `OPENAI_API_KEY`; ohne beides → 401 mit klarer Meldung. Die App (ab 1.2.1) nutzt ihn **nicht** – sie ruft OpenAI direkt mit dem Kunden-Key auf. |
+| `POST /v1/vision/food` | Optionaler Foto-Proxy. Kunden-Key pro Anfrage im Header `X-AI-Key` (kompatibel: `X-OpenAI-Key`), Anbieter per `X-AI-Provider` (`groq`/`openrouter`/`openai`, sonst am Key-Präfix erkannt) – der Key geht nur an die feste URL dieses Anbieters, nie gespeichert/geloggt. Ohne Kunden-Key: Server-Konfiguration `VISION_API_URL`/`VISION_API_KEY`/`VISION_MODEL` (optional); ohne beides → 401. Die App nutzt ihn **nicht** – sie ruft den gewählten Anbieter direkt auf. |
 | `GET /v1/pay/price` | Live-Preis: 5 € in SOL / USDC |
 | `POST /v1/pay/quote` | Solana-Pay-Angebot mit **eindeutiger reference** |
 | `GET /v1/pay/status?reference=…` | Zahlung on-chain prüfen → Lizenz-Key + signiertes Token |
@@ -73,28 +73,36 @@ Admin-Übersicht der Zahlungen mit Solscan-Link unter /admin.
 - Keine Secrets im Repo (`.env` ist in `.gitignore`). Der Server braucht **keinen** Wallet-Private-Key.
 - TODO: Play Integrity / App Attest für `/v1/trial/register`.
 
-## Foto-Erkennung mit eigenem OpenAI-Key (ab 1.2.1)
+## Foto-Erkennung mit eigenem KI-Key (ab 1.2.2: Anbieter wählbar, Standard kostenlos)
 
-**Entscheidung: Die App ruft OpenAI direkt auf, nicht über den NOX-Server.**
-- Der Key des Kunden geht nur an OpenAI – der NOX-Server sieht ihn nie (kein Log-/Leak-Risiko, keine Haftung).
+**Entscheidung: Die App ruft den gewählten KI-Anbieter direkt auf, nicht über den NOX-Server.**
+- Der Key des Kunden geht nur an seinen Anbieter – der NOX-Server sieht ihn nie (kein Log-/Leak-Risiko).
 - Keine 1–6 MB Bild-Uploads über den kleinen Server (150 MB RAM-Limit); weniger Latenz.
-- Ein Proxy brächte keinen Mehrwert (Kosten/Limits laufen ohnehin über das Konto des Kunden).
+- Kosten/Limits laufen über das Konto des Kunden; ein Proxy brächte keinen Mehrwert.
 
-Der Server-Endpunkt bleibt als optionaler Proxy (Web/Integrationen): Header `X-OpenAI-Key` pro Anfrage, Format-Check,
-Key nur im Upstream-`Authorization`-Header, Upstream-Fehlertexte werden nicht durchgereicht, `sk-…`-Muster und der
-Header-Wert werden aus Logs/Fehlern entfernt (`scrubSecrets`). Tests: `test/vision.test.mjs`.
-`OPENAI_API_KEY` ist optional – leer lassen.
+| Anbieter (App: Profil → KI-Anbieter) | URL | Standard-Modell | Kosten |
+|---|---|---|---|
+| **Groq** (Standard) | `https://api.groq.com/openai/v1/chat/completions` | `qwen/qwen3.8-27b` (Vision, JSON-Modus; `reasoning_effort: "none"`) | kostenlos (lt. Groq-Doku 30/min, 1.000/Tag, 8K Tokens/min ≈ 3 Fotos/min) |
+| OpenRouter | `https://openrouter.ai/api/v1/chat/completions` | `google/gemma-4-31b-it:free` | kostenlos (50/Tag, 20/min) |
+| OpenAI | `https://api.openai.com/v1/chat/completions` | `gpt-4o-mini` | kostenpflichtig |
 
-Vision-Anbieter austauschbar: `VISION_API_URL` (OpenAI-kompatibles `/chat/completions`), `VISION_MODEL`, `VISION_API_KEY`.
-Kunden-Keys aus `X-OpenAI-Key` werden nur an `api.openai.com` weitergegeben (sonst nur mit `VISION_FORWARD_USER_KEY=1`).
+URL & Modell sind in der App unter „Erweitert“ änderbar. Reasoning-Ausgaben (`<think>…</think>`), ```json-Fences
+und Text um das JSON werden robust entfernt (`ai-json.mjs`, erzeugt aus `web/src/lib/ai-json.ts`); unterstützt ein
+Modell den JSON-Modus nicht (400/422), wird einmal ohne `response_format`/Extras wiederholt.
 
-## Update auf 1.2.1 (Deploy)
+Server-Proxy: Header `X-AI-Key` (+ `X-AI-Provider`), Format-Check (20–200 Zeichen `A–Z a–z 0–9 _ - .`), Key nur im
+Upstream-`Authorization`-Header an die Allowlist-URL des Anbieters (nur per Server-Env `GROQ_API_URL`/`OPENROUTER_API_URL`/
+`OPENAI_API_URL` überschreibbar), Upstream-Fehlertexte werden nicht durchgereicht, Keys werden aus Logs/Fehlern
+entfernt (`scrubSecrets`). Tests: `test/vision.test.mjs` (Server), `web/tests/ai.test.ts` (App, `npm test`).
+Gemini wird bewusst nicht als Standard genutzt (kostenlose Stufe: Nutzung der Daten durch Google, EU-Einschränkungen).
+
+## Update auf 1.2.2 (Deploy)
 
 ```bash
 # 1) Code aktualisieren (Branch store-release)
 cd /opt/nox && git fetch origin && git checkout store-release && git pull --ff-only
 # 2) Direkt-APK für /download ablegen
-install -m 644 nox-1.2.1-direct-debug.apk /opt/nox/server/data/nox-direct.apk
+install -m 644 nox-1.2.2-direct-debug.apk /opt/nox/server/data/nox-direct.apk
 # 3) optional in die .env: DOWNLOAD_APK_PATH=/opt/nox/server/data/nox-direct.apk  (ist ohnehin der Standard)
 # 4) Neustart + Test
 sudo systemctl restart nox
