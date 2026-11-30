@@ -62,27 +62,9 @@ export async function lookupBarcode(barcode: string): Promise<ParsedFood | null>
   }
 }
 
-/** Search Open Food Facts by name. No key required. */
-export async function searchOpenFoodFacts(
-  query: string,
-  limit = 5,
-): Promise<ParsedFood[]> {
-  const q = query.trim();
-  if (q.length < 2) return [];
-  try {
-    const url =
-      `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}` +
-      `&search_simple=1&action=process&json=1&page_size=${limit}&fields=product_name,product_name_de,nutriments,serving_size`;
-    const res = await fetch(url, { headers: { "User-Agent": UA } });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { products?: OffProduct[] };
-    const out: ParsedFood[] = [];
-    for (const p of data.products ?? []) {
-      const parsed = productToParsed(p, 100);
-      if (parsed && parsed.kcal > 0) out.push(parsed);
-    }
-    return out.slice(0, limit);
-  } catch {
-    return [];
-  }
+/** Search Open Food Facts by name (Werte pro 100 g). Nutzt die neue Such-API mit Fallback. */
+export async function searchOpenFoodFacts(query: string, limit = 5): Promise<ParsedFood[]> {
+  const { searchOff } = await import("@/lib/food-search");
+  const hits = await searchOff(query, limit);
+  return hits.map((c) => ({ name: c.name, grams: 100, kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat }));
 }
