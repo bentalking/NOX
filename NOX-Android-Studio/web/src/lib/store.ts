@@ -2,8 +2,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_PLAN, DEFAULT_PROFILE } from "@/lib/defaults";
 import { pruneDateKeys, todayKey } from "@/lib/date";
+import type { FoodCandidate } from "@/lib/food-search";
 import type {
   DayLog,
+  PlanConfig,
   DayTemplate,
   Exercise,
   FoodEntry,
@@ -22,6 +24,15 @@ type AppState = {
   savedBackups: SavedBackup[];
   installDismissed: boolean;
   deepseekKey: string;
+  customFoods: FoodCandidate[];
+  recentFoods: FoodCandidate[];
+  planConfig: PlanConfig | null;
+  onboarded: boolean;
+  addCustomFood: (food: FoodCandidate) => void;
+  removeCustomFood: (id: string) => void;
+  pushRecentFood: (food: FoodCandidate) => void;
+  setPlanConfig: (config: PlanConfig) => void;
+  setOnboarded: (v: boolean) => void;
   updateProfile: (patch: Partial<Profile>) => void;
   setDeepseekKey: (key: string) => void;
   setPlan: (plan: WorkoutDay[]) => void;
@@ -86,6 +97,19 @@ export const useAppStore = create<AppState>()(
       savedBackups: [],
       installDismissed: true,
       deepseekKey: "",
+      customFoods: [],
+      recentFoods: [],
+      planConfig: null,
+      onboarded: false,
+      addCustomFood: (food) =>
+        set((s) => ({ customFoods: [food, ...s.customFoods.filter((f) => f.id !== food.id)].slice(0, 300) })),
+      removeCustomFood: (id) => set((s) => ({ customFoods: s.customFoods.filter((f) => f.id !== id) })),
+      pushRecentFood: (food) =>
+        set((s) => ({
+          recentFoods: [food, ...s.recentFoods.filter((f) => f.id !== food.id && f.name !== food.name)].slice(0, 24),
+        })),
+      setPlanConfig: (config) => set({ planConfig: config }),
+      setOnboarded: (v) => set({ onboarded: v }),
       updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
       setDeepseekKey: (key) => set({ deepseekKey: key }),
       setPlan: (plan) => set({ plan }),
@@ -262,6 +286,10 @@ export const useAppStore = create<AppState>()(
         savedBackups: s.savedBackups,
         installDismissed: true,
         deepseekKey: s.deepseekKey,
+        customFoods: s.customFoods,
+        recentFoods: s.recentFoods,
+        planConfig: s.planConfig,
+        onboarded: s.onboarded,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AppState>;
@@ -273,6 +301,11 @@ export const useAppStore = create<AppState>()(
           savedBackups: Array.isArray(p.savedBackups) ? p.savedBackups : [],
           installDismissed: true,
           deepseekKey: typeof p.deepseekKey === "string" ? p.deepseekKey : "",
+          customFoods: Array.isArray(p.customFoods) ? p.customFoods : [],
+          recentFoods: Array.isArray(p.recentFoods) ? p.recentFoods : [],
+          planConfig: p.planConfig ?? null,
+          // Bestandsnutzer (haben schon Daten) überspringen das Onboarding
+          onboarded: typeof p.onboarded === "boolean" ? p.onboarded : Boolean(p.profile),
         };
       },
     },
