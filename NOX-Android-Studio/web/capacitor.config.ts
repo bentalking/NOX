@@ -10,6 +10,13 @@ const config: CapacitorConfig = {
   appName: "NOX",
   webDir: "dist",
   backgroundColor: "#07090f",
+  // NIE ändern: Schema + Hostname bestimmen die Herkunft (Origin) der WebView. Eine Änderung würde
+  // localStorage/Pläne aller Nutzer „verstecken“ (neue Origin = leerer Speicher).
+  server: {
+    androidScheme: "https",
+    hostname: "localhost",
+    iosScheme: "capacitor",
+  },
   android: {
     allowMixedContent: false,
   },

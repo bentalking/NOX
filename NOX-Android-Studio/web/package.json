@@ -30,9 +30,11 @@
     "@capacitor/camera": "^8.2.7",
     "@capacitor/core": "^8.6.3",
     "@capacitor/device": "^8.0.3",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.6.3",
     "@capacitor/preferences": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
     "@fontsource-variable/manrope": "^5.3.0",
@@ -113,5 +115,5 @@
     "typescript-eslint": "^8.56.1",
     "vite": "^8.2.0"
   },
-  "version": "1.2.2"
+  "version": "1.2.3"
 }
