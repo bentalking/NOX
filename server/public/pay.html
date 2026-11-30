@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NOX Lifetime – mit SOL oder USDC bezahlen</title>
+<style>
+  :root { color-scheme: dark; --bg:#07090f; --s:#0e1422; --s2:#151d30; --fg:#e8eef8; --m:#8b97ad; --p:#e8eef8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(ellipse at top, #1a2030, var(--bg) 60%); color: var(--fg); min-height: 100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { width:100%; max-width:420px; background: var(--s); border-radius: 24px; padding: 24px; box-shadow: 0 0 0 1px rgb(255 255 255 / .07); }
+  h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.02em; }
+  p { color: var(--m); line-height: 1.5; font-size: 14px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+  button { font: inherit; border: 0; border-radius: 12px; height: 46px; font-weight: 600; cursor: pointer; background: var(--s2); color: var(--fg); }
+  button.on, button.primary { background: var(--p); color: #0a0e16; }
+  button:disabled { opacity: .4; cursor: default; }
+  .addr { word-break: break-all; font-size: 12px; background: var(--s2); padding: 10px; border-radius: 10px; }
+  .code { font-size: 22px; font-weight: 700; letter-spacing: .06em; text-align:center; background: var(--s2); padding: 14px; border-radius: 12px; }
+  img { display:block; margin: 12px auto; background:#fff; padding: 8px; border-radius: 12px; }
+  label { display:flex; gap:8px; font-size: 12px; color: var(--m); align-items:flex-start; margin-bottom: 12px; }
+  .hide { display:none; }
+  small { color: var(--m); font-size: 11px; }
+  a { color: var(--fg); }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>NOX Lifetime</h1>
+  <p>Einmalig <strong>5 €</strong> – dauerhaft freigeschaltet, kein Abo. Bezahlung mit <strong>SOL</strong> oder <strong>USDC</strong> im Solana-Netzwerk. Nach der Zahlung erhältst du einen Lizenz-Code, den du in der App unter „Profil → Freischalten → Lizenz-Code einlösen“ eingibst.</p>
+
+  <section id="step1">
+    <div class="row">
+      <button id="usdc" class="on" type="button">USDC (Solana)</button>
+      <button id="sol" type="button">SOL</button>
+    </div>
+    <label><input id="consent" type="checkbox" /> <span>Ich stimme zu, dass die Leistung sofort nach Zahlungseingang bereitgestellt wird, und weiß, dass mein Widerrufsrecht damit erlischt (§ 356 Abs. 5 BGB). Es gelten die <a href="/agb">AGB</a> und die <a href="/datenschutz">Datenschutzerklärung</a>.</span></label>
+    <button id="go" class="primary" type="button" style="width:100%" disabled>Zahlung starten</button>
+  </section>
+
+  <section id="step2" class="hide">
+    <img id="qr" width="232" height="232" alt="Solana Pay QR-Code" />
+    <p style="text-align:center;margin:4px 0"><strong id="amount" style="font-size:22px;color:var(--fg)"></strong></p>
+    <div class="addr" id="addr"></div>
+    <p><a id="walletlink" href="#">In Wallet öffnen (Phantom, Solflare …)</a></p>
+    <p id="wait">⏳ Warte auf Bestätigung im Netzwerk … (Seite offen lassen)</p>
+    <small>Bitte genau den angezeigten Betrag senden und nur das Solana-Netzwerk verwenden. Zahlungen über andere Netzwerke können nicht zugeordnet werden.</small>
+  </section>
+
+  <section id="step3" class="hide">
+    <p>✅ Zahlung bestätigt – danke! Dein Lizenz-Code:</p>
+    <div class="code" id="code"></div>
+    <p>Code in der NOX-App unter <em>Profil → Freischalten → Lizenz-Code einlösen</em> eingeben. Bitte gut aufbewahren – der Code gilt für ein Gerät.</p>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<script>
+  let asset = "USDC";
+  const $ = (id) => document.getElementById(id);
+  $("usdc").onclick = () => { asset = "USDC"; $("usdc").classList.add("on"); $("sol").classList.remove("on"); };
+  $("sol").onclick = () => { asset = "SOL"; $("sol").classList.add("on"); $("usdc").classList.remove("on"); };
+  $("consent").onchange = (e) => { $("go").disabled = !e.target.checked; };
+  $("go").onclick = async () => {
+    $("go").disabled = true;
+    try {
+      const r = await fetch("/v1/pay/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ asset }) });
+      const q = await r.json();
+      if (!r.ok) throw new Error(q.error || "Fehler");
+      $("step1").classList.add("hide"); $("step2").classList.remove("hide");
+      $("amount").textContent = q.amount + " " + q.asset;
+      $("addr").textContent = q.recipient;
+      $("walletlink").href = q.solanaPayUrl;
+      if (window.QRCode && QRCode.toDataURL) QRCode.toDataURL(q.solanaPayUrl, { margin: 1, width: 232 }, (err, url) => { if (!err) $("qr").src = url; });
+      const iv = setInterval(async () => {
+        try {
+          const s = await (await fetch("/v1/pay/status?reference=" + encodeURIComponent(q.reference))).json();
+          if (s.status === "confirmed") { clearInterval(iv); $("step2").classList.add("hide"); $("step3").classList.remove("hide"); $("code").textContent = s.licenseCode; }
+          if (s.status === "expired") { clearInterval(iv); $("wait").textContent = "Angebot abgelaufen – bitte neu starten."; }
+        } catch {}
+      }, 5000);
+    } catch (e) { alert(e.message); $("go").disabled = false; }
+  };
+</script>
+</body>
+</html>
