@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { ceilDecimals, newLicenseCode, newReference, signLicense } from "./lib.mjs";
 import { DECIMALS, USDC_MINT, eurPrice as eurPriceDefault, findPayment as findPaymentDefault, toBaseUnits } from "./solana.mjs";
 import { createStore } from "./store.mjs";
+import { parseFoodAnswer } from "./ai-json.mjs";
 import {
   adminConfigured,
   checkAdminCredentials,
@@ -131,7 +132,7 @@ async function trialRegister(body) {
 }
 
 const VISION_PROMPT = `Du analysierst ein Foto einer Mahlzeit für eine deutsche Fitness-App.
-Antworte NUR mit einem JSON-Objekt {"items":[...]} ohne Markdown.
+Antworte NUR mit einem JSON-Objekt {"items":[...]} ohne Markdown und ohne Gedankengänge.
 Jedes Item: {"name": string (kurzer deutscher Name), "grams": number (geschätzte Portion), "kcal": number, "protein": number, "carbs": number, "fat": number} – Werte für die geschätzte Portion.
 Mehrere Lebensmittel getrennt auflisten. Wenn kein Essen erkennbar ist: {"items":[]}.`;
 
@@ -141,87 +142,104 @@ export function scrubSecrets(text, ...secrets) {
   for (const s of secrets) if (s && s.length >= 8) out = out.split(s).join("[redacted]");
   return out
     .replace(/sk-[A-Za-z0-9_\-]{8,}/g, "sk-[redacted]")
+    .replace(/gsk_[A-Za-z0-9_\-]{8,}/g, "gsk_[redacted]")
     .replace(/(api[-_]?key=)[^&\s"']+/gi, "$1[redacted]")
     .replace(/(Bearer\s+)[A-Za-z0-9._\-]{8,}/g, "$1[redacted]");
 }
 
-const OPENAI_KEY_RE = /^sk-[A-Za-z0-9_\-]{20,200}$/;
+/** generische Key-Prüfung (Groq gsk_…, OpenRouter sk-or-…, OpenAI sk-…): 20–200 Zeichen A–Z a–z 0–9 _ - . */
+const AI_KEY_RE = /^[A-Za-z0-9_.-]{20,200}$/;
+const MODEL_RE = /^[A-Za-z0-9_.:/@-]{1,120}$/;
 
 /**
- * Foto-Erkennung (optionaler Proxy). Die NOX-App ruft OpenAI seit 1.2.1 DIREKT mit dem Key des Kunden auf;
- * dieser Endpunkt bleibt für Web/Integrationen. Key-Herkunft pro Anfrage:
- *   1. Header "X-OpenAI-Key" (Key des Kunden) – wird NUR für diesen einen Upstream-Aufruf verwendet,
- *      nie gespeichert, nie geloggt (auch nicht in Fehlermeldungen).
- *   2. sonst OPENAI_API_KEY aus der Umgebung (optional).
+ * Allowlist der Anbieter für Kunden-Keys. Ein Kunden-Key wird AUSSCHLIESSLICH an die feste URL des Anbieters
+ * gesendet, zu dem er gehört (Header X-AI-Provider oder Key-Präfix) – nie an VISION_API_URL oder andere Hosts.
+ * URLs nur per Server-Env überschreibbar (GROQ_API_URL / OPENROUTER_API_URL / OPENAI_API_URL, z. B. für Tests).
  */
-const VISION_URL = () => (process.env.VISION_API_URL || "").trim() || "https://api.openai.com/v1/chat/completions";
-/** Kunden-OpenAI-Keys gehen NUR an OpenAI – bei einem anderen Anbieter (VISION_API_URL) wird nur der Server-Key genutzt */
-const visionIsOpenAI = () => {
-  try {
-    const h = new URL(VISION_URL()).hostname;
-    return h === "api.openai.com" || envFlag(process.env.VISION_FORWARD_USER_KEY);
-  } catch {
-    return false;
-  }
+const AI_PROVIDERS = {
+  groq: { url: "https://api.groq.com/openai/v1/chat/completions", model: "qwen/qwen3.8-27b", extra: { reasoning_effort: "none" }, env: "GROQ_API_URL" },
+  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemma-4-31b-it:free", env: "OPENROUTER_API_URL" },
+  openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", env: "OPENAI_API_URL" },
 };
-
-async function visionFood(body, headerKey) {
-  const userKey = typeof headerKey === "string" ? headerKey.trim() : "";
-  if (userKey && !OPENAI_KEY_RE.test(userKey)) throw err(400, "OpenAI-Key hat ein ungültiges Format (beginnt mit sk-).");
-  const serverKey = (process.env.VISION_API_KEY || process.env.OPENAI_API_KEY || "").trim();
-  const key = (visionIsOpenAI() && userKey) || serverKey;
-  if (!key) throw err(401, "Kein OpenAI-Key: Bitte in der App unter Profil → Eigener OpenAI-Key hinterlegen.");
-  const image = String(body.image ?? "");
-  if (!image.startsWith("data:image/")) throw err(400, "Bild fehlt");
-  let res;
-  try {
-    res = await fetch(VISION_URL(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: (process.env.VISION_MODEL || "").trim() || "gpt-4o-mini",
-      temperature: 0.2,
-      max_tokens: 700,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: VISION_PROMPT },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "Welche Lebensmittel und wie viel Gramm?" },
-            { type: "image_url", image_url: { url: image, detail: "low" } },
-          ],
-        },
-      ],
-    }),
-  });
-  } catch (e) {
-    // Netzwerkfehler: Meldung ohne Key weitergeben
-    throw err(502, `KI-Dienst nicht erreichbar (${scrubSecrets(e?.message, key)})`);
-  }
-  if (res.status === 401) throw err(401, "OpenAI hat den Key abgelehnt – bitte Key prüfen.");
-  if (res.status === 429) throw err(429, "OpenAI-Limit erreicht oder kein Guthaben auf dem OpenAI-Konto.");
-  if (!res.ok) throw err(502, `KI-Dienst Fehler ${res.status}`); // Upstream-Body wird bewusst NICHT übernommen
-  const data = await res.json();
-  let parsed = {};
-  try {
-    parsed = JSON.parse(data.choices?.[0]?.message?.content ?? "{}");
-  } catch {
-    /* leer */
-  }
-  const items = (Array.isArray(parsed.items) ? parsed.items : [])
-    .map((i) => ({
-      name: String(i.name ?? "").slice(0, 60),
-      grams: Math.max(0, Number(i.grams) || 0),
-      kcal: Math.max(0, Number(i.kcal) || 0),
-      protein: Math.max(0, Number(i.protein) || 0),
-      carbs: Math.max(0, Number(i.carbs) || 0),
-      fat: Math.max(0, Number(i.fat) || 0),
-    }))
-    .filter((i) => i.name);
-  return { items };
+const providerUrl = (id) => (process.env[AI_PROVIDERS[id].env] || "").trim() || AI_PROVIDERS[id].url;
+function guessProvider(key) {
+  if (key.startsWith("gsk_")) return "groq";
+  if (key.startsWith("sk-or-")) return "openrouter";
+  return "openai";
 }
 
+/**
+ * Foto-Erkennung (optionaler Proxy). Die NOX-App ruft den gewählten Anbieter seit 1.2.1 DIREKT auf;
+ * dieser Endpunkt bleibt für Web/Integrationen. Key-Herkunft pro Anfrage:
+ *   1. Header "X-AI-Key" (kompatibel: "X-OpenAI-Key") = Key des Kunden – nur für diesen einen Aufruf an den
+ *      zugehörigen Anbieter (Allowlist oben), nie gespeichert, nie geloggt.
+ *   2. sonst Server-Konfiguration: VISION_API_URL + VISION_API_KEY (bzw. OPENAI_API_KEY) + VISION_MODEL (optional).
+ */
+async function visionFood(body, headers) {
+  const userKey = String(headers["x-ai-key"] ?? headers["x-openai-key"] ?? "").trim();
+  let url, key, model, extra, label;
+  if (userKey) {
+    if (!AI_KEY_RE.test(userKey)) throw err(400, "KI-Key hat ein ungültiges Format.");
+    const wanted = String(headers["x-ai-provider"] ?? "").trim().toLowerCase();
+    if (wanted && !AI_PROVIDERS[wanted]) throw err(400, "Unbekannter KI-Anbieter (erlaubt: groq, openrouter, openai).");
+    const id = wanted || guessProvider(userKey);
+    const p = AI_PROVIDERS[id];
+    const m = typeof body.model === "string" ? body.model.trim() : "";
+    if (m && !MODEL_RE.test(m)) throw err(400, "Ungültiger Modellname.");
+    url = providerUrl(id);
+    key = userKey;
+    model = m || p.model;
+    extra = m && m !== p.model ? undefined : p.extra;
+    label = id;
+  } else {
+    key = (process.env.VISION_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+    if (!key) throw err(401, "Kein KI-Key: Bitte in der App unter Profil → KI-Anbieter einen Key hinterlegen (Groq ist kostenlos).");
+    url = (process.env.VISION_API_URL || "").trim() || AI_PROVIDERS.openai.url;
+    model = (process.env.VISION_MODEL || "").trim() || AI_PROVIDERS.openai.model;
+    label = "server";
+  }
+  const image = String(body.image ?? "");
+  if (!image.startsWith("data:image/")) throw err(400, "Bild fehlt");
+  const base = {
+    model,
+    temperature: 0.2,
+    max_tokens: 800,
+    messages: [
+      { role: "system", content: VISION_PROMPT },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Welche Lebensmittel und wie viel Gramm? Antworte nur mit JSON." },
+          { type: "image_url", image_url: { url: image } },
+        ],
+      },
+    ],
+  };
+  // 1. Versuch mit JSON-Modus (+ Anbieter-Extras), bei 400/422 einmal ohne (Modell kann JSON-Modus evtl. nicht)
+  const attempts = [{ ...base, response_format: { type: "json_object" }, ...(extra ?? {}) }, base];
+  let res;
+  for (let i = 0; i < attempts.length; i++) {
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify(attempts[i]),
+      });
+    } catch (e) {
+      throw err(502, `KI-Dienst nicht erreichbar (${scrubSecrets(e?.message, key)})`);
+    }
+    if (res.ok || !(res.status === 400 || res.status === 422)) break;
+  }
+  // Upstream-Fehlertexte werden bewusst NICHT übernommen (können den Key enthalten)
+  if (res.status === 401 || res.status === 403) throw err(401, "Der KI-Anbieter hat den Key abgelehnt – bitte Key prüfen.");
+  if (res.status === 402) throw err(402, "Beim KI-Anbieter ist kein Guthaben bzw. kostenloses Kontingent mehr übrig.");
+  if (res.status === 429) throw err(429, "Limit beim KI-Anbieter erreicht – kurz warten und erneut versuchen.");
+  if (!res.ok) throw err(502, `KI-Dienst Fehler ${res.status} (${label})`);
+  const data = await res.json().catch(() => ({}));
+  const c = data.choices?.[0]?.message?.content;
+  const content = Array.isArray(c) ? c.map((p) => (typeof p === "string" ? p : (p?.text ?? ""))).join("") : String(c ?? "");
+  return { items: parseFoodAnswer(content) };
+}
 
 // ---------------- Zahlung ----------------
 
@@ -497,7 +515,7 @@ export const server = createServer(async (req, res) => {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": origin && (ALLOWED_ORIGINS.includes(origin) || ALLOWED_ORIGINS.includes("*")) ? origin : "null",
         "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, X-OpenAI-Key",
+        "Access-Control-Allow-Headers": "Content-Type, X-AI-Key, X-AI-Provider, X-OpenAI-Key",
         "Access-Control-Max-Age": "86400",
       });
       return res.end();
@@ -550,7 +568,7 @@ export const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && path === "/v1/vision/food") {
       if (limited(ip, "vision", 20, 60 * 60_000)) return send(res, 429, { error: "Limit erreicht – später erneut versuchen" }, origin);
-      return send(res, 200, await visionFood(await readJson(req, 6_000_000), req.headers["x-openai-key"]), origin);
+      return send(res, 200, await visionFood(await readJson(req, 6_000_000), req.headers), origin);
     }
     if (req.method === "GET" && path === "/v1/pay/price") {
       if (limited(ip, "price", 30, 60_000)) return send(res, 429, { error: "Zu viele Anfragen" }, origin);
@@ -580,7 +598,7 @@ export const server = createServer(async (req, res) => {
     return send(res, 404, { error: "Nicht gefunden" }, origin);
   } catch (e) {
     const status = e?.status ?? 500;
-    const hk = req.headers["x-openai-key"];
+    const hk = req.headers["x-ai-key"] ?? req.headers["x-openai-key"];
     // Nie ungefiltert loggen: Stack/Message werden von Keys, Header-Werten und RPC-URL bereinigt
     if (status >= 500) console.error(scrubSecrets(e?.stack ?? e, hk, process.env.OPENAI_API_KEY, process.env.VISION_API_KEY, process.env.SOLANA_RPC_URL));
     return send(res, status, { error: status >= 500 && !e?.status ? "Serverfehler" : scrubSecrets(e.message, hk) }, origin);

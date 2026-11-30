@@ -10,10 +10,15 @@ delete process.env.OPENAI_API_KEY;
 process.env.ALLOWED_ORIGINS = " https://a.example , https://b.example/ ";
 process.env.SOLANA_RECEIVER = " A1UDwBZppAHXU7bZvtxiuE1wYC49d8GADjCizBSjzTgs \n";
 
-// Fake-OpenAI: merkt sich den Authorization-Header; Key "…REJECT…" → 401 mit Echo des Keys (wie OpenAI)
+// Fake-Anbieter: merkt sich Pfad + Authorization-Header + Body; Key "…REJECT…" → 401 mit Echo des Keys
 const seenAuth = [];
-const upstream = createServer((req, res) => {
+const seen = [];
+const upstream = createServer(async (req, res) => {
   seenAuth.push(req.headers.authorization);
+  let raw = "";
+  for await (const ch of req) raw += ch;
+  const body = JSON.parse(raw || "{}");
+  seen.push({ path: req.url, auth: req.headers.authorization, body });
   const key = (req.headers.authorization ?? "").replace("Bearer ", "");
   if (key.includes("REJECT")) {
     res.writeHead(401, { "Content-Type": "application/json" });
@@ -23,13 +28,23 @@ const upstream = createServer((req, res) => {
     res.destroy(); // Netzwerkfehler
     return;
   }
+  if (key.includes("NOJSON") && body.response_format) {
+    res.writeHead(400, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ error: { message: "response_format not supported" } }));
+  }
+  const json = JSON.stringify({ items: [{ name: "Reis", grams: 150, kcal: 195, protein: 4, carbs: 42, fat: 0.5 }] });
+  const content = key.includes("THINK") ? `<think>Ich sehe {"name":"falsch"} …</think>\n\`\`\`json\n${json}\n\`\`\`` : json;
   res.writeHead(200, { "Content-Type": "application/json" });
-  res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ items: [{ name: "Reis", grams: 150, kcal: 195, protein: 4, carbs: 42, fat: 0.5 }] }) } }] }));
+  res.end(JSON.stringify({ choices: [{ message: { content } }] }));
 });
 await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
-const UPSTREAM = `http://127.0.0.1:${upstream.address().port}/v1/chat/completions`;
+const MOCK = `http://127.0.0.1:${upstream.address().port}`;
+const UPSTREAM = `${MOCK}/server/chat/completions`;
 process.env.VISION_API_URL = UPSTREAM;
-process.env.VISION_FORWARD_USER_KEY = "true"; // Mock steht für OpenAI
+// Allowlist-URLs der Anbieter auf den Mock umbiegen (nur per Server-Env möglich)
+process.env.OPENAI_API_URL = `${MOCK}/openai/chat/completions`;
+process.env.GROQ_API_URL = `${MOCK}/groq/chat/completions`;
+process.env.OPENROUTER_API_URL = `${MOCK}/openrouter/chat/completions`;
 
 // alle Konsolen-Ausgaben mitschneiden
 const logs = [];
@@ -53,10 +68,10 @@ const KEY = "sk-proj-TESTkey_1234567890abcdefghijklmnop";
 const REJECT = "sk-proj-REJECTkey_1234567890abcdefghij";
 const CRASH = "sk-proj-CRASHkey_1234567890abcdefghijk";
 
-test("ohne Key (und ohne OPENAI_API_KEY) → klare Fehlermeldung", async () => {
+test("ohne Key (und ohne Server-Key) → klare Fehlermeldung", async () => {
   const r = await api.post("/v1/vision/food", { image: IMG });
   assert.equal(r.status, 401);
-  assert.match(r.body.error, /Kein OpenAI-Key/);
+  assert.match(r.body.error, /Kein KI-Key/);
   assert.match(r.body.error, /Profil/);
   assert.equal(seenAuth.length, 0, "ohne Key darf kein Upstream-Aufruf passieren");
 });
@@ -91,7 +106,7 @@ test("Netzwerkfehler beim Upstream → 502 ohne Key in Antwort/Log", async () =>
 test("Keys tauchen weder in Logs noch in der Datenbank auf", async () => {
   await new Promise((r) => setTimeout(r, 400)); // Speicher-Debounce abwarten
   const all = logs.join("\n");
-  for (const k of [KEY, REJECT, CRASH]) {
+  for (const k of [KEY, REJECT, CRASH, "gsk_TESTgroqkey_1234567890abcdefghijklmnop"]) {
     assert.ok(!all.includes(k), "Key im Log gefunden");
     if (existsSync(process.env.DATA_FILE)) assert.ok(!readFileSync(process.env.DATA_FILE, "utf8").includes(k), "Key in DB gefunden");
   }
@@ -105,23 +120,62 @@ test("scrubSecrets entfernt Keys aus beliebigem Text", async () => {
   assert.equal(scrubSecrets("Authorization: Bearer abcdefgh12345"), "Authorization: Bearer [redacted]");
 });
 
-test("anderer Vision-Anbieter bekommt NIE den Kunden-Key (nur Server-Key)", async () => {
-  delete process.env.VISION_FORWARD_USER_KEY;
-  process.env.VISION_API_URL = UPSTREAM.replace("127.0.0.1", "localhost"); // kein api.openai.com
+const GSK = "gsk_TESTgroqkey_1234567890abcdefghijklmnop";
+const OR = "sk-or-v1-TESTopenrouter1234567890abcdefgh";
+
+test("ohne Key: neutrale Meldung mit Hinweis auf kostenloses Groq", async () => {
+  const r = await api.post("/v1/vision/food", { image: IMG });
+  assert.match(r.body.error, /Kein KI-Key/);
+  assert.match(r.body.error, /Groq/);
+});
+
+test("Kunden-Key geht nur an den zugehörigen Anbieter (Allowlist), nie an VISION_API_URL", async () => {
+  process.env.VISION_API_KEY = "server-provider-key-123456";
   try {
-    const n = seenAuth.length;
-    const r = await api.post("/v1/vision/food", { image: IMG }, { "X-OpenAI-Key": KEY });
-    assert.equal(r.status, 401, "ohne Server-Key kein Aufruf");
-    assert.equal(seenAuth.length, n);
-    process.env.VISION_API_KEY = "free-provider-key-123456";
-    const r2 = await api.post("/v1/vision/food", { image: IMG }, { "X-OpenAI-Key": KEY });
-    assert.equal(r2.status, 200);
-    assert.equal(seenAuth.at(-1), "Bearer free-provider-key-123456");
+    seen.length = 0;
+    let r = await api.post("/v1/vision/food", { image: IMG }, { "X-AI-Key": GSK });
+    assert.equal(r.status, 200);
+    assert.equal(seen.at(-1).path, "/groq/chat/completions");
+    assert.equal(seen.at(-1).auth, `Bearer ${GSK}`);
+    assert.equal(seen.at(-1).body.model, "qwen/qwen3.8-27b");
+    assert.equal(seen.at(-1).body.reasoning_effort, "none");
+    r = await api.post("/v1/vision/food", { image: IMG }, { "X-AI-Key": OR });
+    assert.equal(seen.at(-1).path, "/openrouter/chat/completions");
+    assert.equal(seen.at(-1).body.model, "google/gemma-4-31b-it:free");
+    r = await api.post("/v1/vision/food", { image: IMG, model: "meta/llama-vision:free" }, { "X-AI-Key": GSK, "X-AI-Provider": "openrouter" });
+    assert.equal(seen.at(-1).path, "/openrouter/chat/completions");
+    assert.equal(seen.at(-1).body.model, "meta/llama-vision:free");
+    r = await api.post("/v1/vision/food", { image: IMG }, { "X-OpenAI-Key": KEY }); // alter Header weiter ok
+    assert.equal(seen.at(-1).path, "/openai/chat/completions");
+    assert.ok(!seen.some((c) => c.path === "/server/chat/completions"), "Kunden-Key darf nie an VISION_API_URL");
+    r = await api.post("/v1/vision/food", { image: IMG }, { "X-AI-Key": GSK, "X-AI-Provider": "evil.example" });
+    assert.equal(r.status, 400);
+    r = await api.post("/v1/vision/food", { image: IMG, model: "bad model;rm" }, { "X-AI-Key": GSK });
+    assert.equal(r.status, 400);
+    // ohne Kunden-Key: Server-Konfiguration (VISION_API_URL + VISION_API_KEY)
+    r = await api.post("/v1/vision/food", { image: IMG });
+    assert.equal(r.status, 200);
+    assert.equal(seen.at(-1).path, "/server/chat/completions");
+    assert.equal(seen.at(-1).auth, "Bearer server-provider-key-123456");
   } finally {
     delete process.env.VISION_API_KEY;
-    process.env.VISION_API_URL = UPSTREAM;
-    process.env.VISION_FORWARD_USER_KEY = "true";
   }
+});
+
+test("Thinking-Ausgabe (<think> + ```json) wird korrekt gelesen", async () => {
+  const r = await api.post("/v1/vision/food", { image: IMG }, { "X-AI-Key": "gsk_THINKkey_1234567890abcdefghijklmn" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.items.length, 1);
+  assert.equal(r.body.items[0].name, "Reis");
+});
+
+test("JSON-Modus nicht unterstützt (400) → einmal ohne response_format wiederholen", async () => {
+  seen.length = 0;
+  const r = await api.post("/v1/vision/food", { image: IMG }, { "X-AI-Key": "gsk_NOJSONkey_1234567890abcdefghijklm" });
+  assert.equal(r.status, 200);
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].body.response_format && !seen[1].body.response_format);
+  assert.equal(seen[1].body.reasoning_effort, undefined);
 });
 
 test("ALLOWED_ORIGINS / SOLANA_RECEIVER werden getrimmt", async () => {

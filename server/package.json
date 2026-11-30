@@ -1,6 +1,6 @@
 {
   "name": "nox-server",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "NOX Backend: Trial-Registrierung, Lizenz-Tokens, Solana-Pay-Zahlungen (SOL/USDC), Foto-Erkennung-Proxy",
