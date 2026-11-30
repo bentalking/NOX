@@ -15,7 +15,7 @@
  * Konfiguration über Umgebungsvariablen – siehe .env.example
  */
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ceilDecimals, newLicenseCode, newReference, signLicense } from "./lib.mjs";
@@ -33,13 +33,20 @@ import {
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
-const RECEIVER = process.env.SOLANA_RECEIVER || "A1UDwBZppAHXU7bZvtxiuE1wYC49d8GADjCizBSjzTgs";
+const RECEIVER = (process.env.SOLANA_RECEIVER || "").trim() || "A1UDwBZppAHXU7bZvtxiuE1wYC49d8GADjCizBSjzTgs";
 const PRICE_EUR = Number(process.env.PRICE_EUR || 5);
 const TRIAL_DAYS = Number(process.env.TRIAL_DAYS || 14);
 const QUOTE_MINUTES = Number(process.env.QUOTE_MINUTES || 30);
 /** Zahlungen werden bis zu so vielen Tagen nach Angebotsablauf noch erkannt (Betrag ist im Angebot fixiert) */
 const LATE_DAYS = Number(process.env.PAYMENT_LATE_DAYS || 7);
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "capacitor://localhost,https://localhost,http://localhost").split(",");
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "capacitor://localhost,https://localhost,http://localhost")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+/** "1", "true", "yes", "on" (beliebige Groß-/Kleinschreibung, Leerzeichen egal) */
+export const envFlag = (v) => ["1", "true", "yes", "on"].includes(String(v ?? "").trim().toLowerCase());
+/** Datei für GET /download (neueste Direkt-APK) */
+const DOWNLOAD_APK_PATH = () => (process.env.DOWNLOAD_APK_PATH || "").trim() || join(__dir, "data", "nox-direct.apk");
 const store = createStore(process.env.DATA_FILE || join(__dir, "data", "db.json"));
 const db = store.db;
 db.usedSignatures ??= {};
@@ -128,16 +135,51 @@ Antworte NUR mit einem JSON-Objekt {"items":[...]} ohne Markdown.
 Jedes Item: {"name": string (kurzer deutscher Name), "grams": number (geschätzte Portion), "kcal": number, "protein": number, "carbs": number, "fat": number} – Werte für die geschätzte Portion.
 Mehrere Lebensmittel getrennt auflisten. Wenn kein Essen erkennbar ist: {"items":[]}.`;
 
-async function visionFood(body) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw Object.assign(new Error("Foto-Erkennung ist auf dem Server nicht konfiguriert."), { status: 503 });
+/** Entfernt API-Keys aus beliebigem Text (Logs/Fehlermeldungen) */
+export function scrubSecrets(text, ...secrets) {
+  let out = String(text ?? "");
+  for (const s of secrets) if (s && s.length >= 8) out = out.split(s).join("[redacted]");
+  return out
+    .replace(/sk-[A-Za-z0-9_\-]{8,}/g, "sk-[redacted]")
+    .replace(/(api[-_]?key=)[^&\s"']+/gi, "$1[redacted]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._\-]{8,}/g, "$1[redacted]");
+}
+
+const OPENAI_KEY_RE = /^sk-[A-Za-z0-9_\-]{20,200}$/;
+
+/**
+ * Foto-Erkennung (optionaler Proxy). Die NOX-App ruft OpenAI seit 1.2.1 DIREKT mit dem Key des Kunden auf;
+ * dieser Endpunkt bleibt für Web/Integrationen. Key-Herkunft pro Anfrage:
+ *   1. Header "X-OpenAI-Key" (Key des Kunden) – wird NUR für diesen einen Upstream-Aufruf verwendet,
+ *      nie gespeichert, nie geloggt (auch nicht in Fehlermeldungen).
+ *   2. sonst OPENAI_API_KEY aus der Umgebung (optional).
+ */
+const VISION_URL = () => (process.env.VISION_API_URL || "").trim() || "https://api.openai.com/v1/chat/completions";
+/** Kunden-OpenAI-Keys gehen NUR an OpenAI – bei einem anderen Anbieter (VISION_API_URL) wird nur der Server-Key genutzt */
+const visionIsOpenAI = () => {
+  try {
+    const h = new URL(VISION_URL()).hostname;
+    return h === "api.openai.com" || envFlag(process.env.VISION_FORWARD_USER_KEY);
+  } catch {
+    return false;
+  }
+};
+
+async function visionFood(body, headerKey) {
+  const userKey = typeof headerKey === "string" ? headerKey.trim() : "";
+  if (userKey && !OPENAI_KEY_RE.test(userKey)) throw err(400, "OpenAI-Key hat ein ungültiges Format (beginnt mit sk-).");
+  const serverKey = (process.env.VISION_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+  const key = (visionIsOpenAI() && userKey) || serverKey;
+  if (!key) throw err(401, "Kein OpenAI-Key: Bitte in der App unter Profil → Eigener OpenAI-Key hinterlegen.");
   const image = String(body.image ?? "");
-  if (!image.startsWith("data:image/")) throw Object.assign(new Error("Bild fehlt"), { status: 400 });
-  const res = await fetch(process.env.VISION_API_URL || "https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+  if (!image.startsWith("data:image/")) throw err(400, "Bild fehlt");
+  let res;
+  try {
+    res = await fetch(VISION_URL(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: process.env.VISION_MODEL || "gpt-4o-mini",
+      model: (process.env.VISION_MODEL || "").trim() || "gpt-4o-mini",
       temperature: 0.2,
       max_tokens: 700,
       response_format: { type: "json_object" },
@@ -153,7 +195,13 @@ async function visionFood(body) {
       ],
     }),
   });
-  if (!res.ok) throw Object.assign(new Error(`KI-Dienst Fehler ${res.status}`), { status: 502 });
+  } catch (e) {
+    // Netzwerkfehler: Meldung ohne Key weitergeben
+    throw err(502, `KI-Dienst nicht erreichbar (${scrubSecrets(e?.message, key)})`);
+  }
+  if (res.status === 401) throw err(401, "OpenAI hat den Key abgelehnt – bitte Key prüfen.");
+  if (res.status === 429) throw err(429, "OpenAI-Limit erreicht oder kein Guthaben auf dem OpenAI-Konto.");
+  if (!res.ok) throw err(502, `KI-Dienst Fehler ${res.status}`); // Upstream-Body wird bewusst NICHT übernommen
   const data = await res.json();
   let parsed = {};
   try {
@@ -273,7 +321,7 @@ async function payStatus(reference) {
       try {
         await checking.get(reference);
       } catch (e) {
-        console.error("Zahlungsprüfung:", e.message);
+        console.error("Zahlungsprüfung:", scrubSecrets(e?.message, process.env.SOLANA_RPC_URL));
         return { status: q.status, retry: true };
       }
     }
@@ -409,11 +457,38 @@ const HTML_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
 };
+const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
+
+/** GET /download – neueste Direkt-APK (Pfad per DOWNLOAD_APK_PATH), 404 wenn nicht vorhanden */
+function serveApk(req, res) {
+  const file = DOWNLOAD_APK_PATH();
+  let st;
+  try {
+    st = statSync(file);
+  } catch {
+    st = null;
+  }
+  if (!st?.isFile()) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS });
+    return res.end("APK nicht verfügbar.");
+  }
+  const name = (process.env.DOWNLOAD_APK_NAME || "").trim().replace(/[^A-Za-z0-9._-]/g, "") || "NOX.apk";
+  res.writeHead(200, {
+    "Content-Type": "application/vnd.android.package-archive",
+    "Content-Length": st.size,
+    "Content-Disposition": `attachment; filename="${name}"`,
+    "Cache-Control": "no-cache",
+    "Last-Modified": st.mtime.toUTCString(),
+    ...SECURITY_HEADERS,
+  });
+  if (req.method === "HEAD") return res.end();
+  createReadStream(file).on("error", () => res.destroy()).pipe(res);
+}
 
 export const server = createServer(async (req, res) => {
   const origin = req.headers.origin;
   const ip = (req.headers["x-forwarded-for"]?.split(",")[0] ?? req.socket.remoteAddress ?? "?").trim();
-  const secure = req.headers["x-forwarded-proto"] === "https" || process.env.ADMIN_COOKIE_SECURE === "1";
+  const secure = req.headers["x-forwarded-proto"] === "https" || envFlag(process.env.ADMIN_COOKIE_SECURE);
   const url = new URL(req.url ?? "/", "http://x");
   const path = url.pathname.replace(/\/+$/, "") || "/";
   try {
@@ -422,12 +497,13 @@ export const server = createServer(async (req, res) => {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": origin && (ALLOWED_ORIGINS.includes(origin) || ALLOWED_ORIGINS.includes("*")) ? origin : "null",
         "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, X-OpenAI-Key",
         "Access-Control-Max-Age": "86400",
       });
       return res.end();
     }
     if (req.method === "GET" && path === "/health") return send(res, 200, { ok: true }, origin);
+    if ((req.method === "GET" || req.method === "HEAD") && path === "/download") return serveApk(req, res);
     if (req.method === "GET" && path === "/pay/qrcode.min.js") {
       res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=86400" });
       return res.end(page("qrcode.min.js"));
@@ -474,7 +550,7 @@ export const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && path === "/v1/vision/food") {
       if (limited(ip, "vision", 20, 60 * 60_000)) return send(res, 429, { error: "Limit erreicht – später erneut versuchen" }, origin);
-      return send(res, 200, await visionFood(await readJson(req, 6_000_000)), origin);
+      return send(res, 200, await visionFood(await readJson(req, 6_000_000), req.headers["x-openai-key"]), origin);
     }
     if (req.method === "GET" && path === "/v1/pay/price") {
       if (limited(ip, "price", 30, 60_000)) return send(res, 429, { error: "Zu viele Anfragen" }, origin);
@@ -504,8 +580,10 @@ export const server = createServer(async (req, res) => {
     return send(res, 404, { error: "Nicht gefunden" }, origin);
   } catch (e) {
     const status = e?.status ?? 500;
-    if (status >= 500) console.error(e);
-    return send(res, status, { error: status >= 500 && !e?.status ? "Serverfehler" : e.message }, origin);
+    const hk = req.headers["x-openai-key"];
+    // Nie ungefiltert loggen: Stack/Message werden von Keys, Header-Werten und RPC-URL bereinigt
+    if (status >= 500) console.error(scrubSecrets(e?.stack ?? e, hk, process.env.OPENAI_API_KEY, process.env.VISION_API_KEY, process.env.SOLANA_RPC_URL));
+    return send(res, status, { error: status >= 500 && !e?.status ? "Serverfehler" : scrubSecrets(e.message, hk) }, origin);
   }
 });
 

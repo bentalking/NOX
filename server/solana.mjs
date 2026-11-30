@@ -11,7 +11,7 @@
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const COMMITMENT = "finalized";
 
-const RPC = () => process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+const RPC = () => (process.env.SOLANA_RPC_URL || "").trim() || "https://api.mainnet-beta.solana.com";
 
 export async function rpc(method, params) {
   const res = await fetch(RPC(), {
