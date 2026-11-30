@@ -14,7 +14,7 @@ import { APP_CONFIG } from "@/config/app-config";
 import { ACCENT_UNLOCK_LEVEL } from "@/lib/gamification";
 import { canRedeemLicenseCode, useLicenseStatus, useLicenseStore } from "@/lib/license";
 import { AdminDialog, KeyDialog } from "@/components/license-actions";
-import { OpenAiKeyForm } from "@/components/openai-key";
+import { AiKeyForm } from "@/components/ai-key";
 import { openExternal } from "@/lib/platform";
 import { rewardWeight } from "@/lib/rewards";
 
@@ -253,8 +253,8 @@ export function StatsView({ date, onOpenPaywall }: Props) {
       </section>
 
       <section className="card p-4">
-        <h2 className="mb-2 font-heading text-base font-semibold">Eigener OpenAI-Key</h2>
-        <OpenAiKeyForm />
+        <h2 className="mb-2 font-heading text-base font-semibold">KI-Anbieter</h2>
+        <AiKeyForm />
       </section>
 
       <section className="card p-4">

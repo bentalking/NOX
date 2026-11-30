@@ -8,8 +8,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { ProgressBar } from "@/components/ui/progress";
 import { blobToDataUrl, recognizeFoodPhoto, scanBarcode, takeFoodPhoto } from "@/lib/food-capture";
-import { OpenAiKeyDialog } from "@/components/openai-key";
-import { useOpenAiKey } from "@/lib/openai-key";
+import { AiKeyDialog } from "@/components/ai-key";
+import { activeAiConfig, useAiKey } from "@/lib/ai-key";
 import { QUICK_FOODS } from "@/lib/food-db";
 import { analyzeFoodWithAI } from "@/lib/food-ai";
 import { foodByName, parseFoodText } from "@/lib/food-parser";
@@ -50,7 +50,8 @@ const SOURCE_TO_ENTRY: Record<FoodCandidate["source"], FoodEntry["source"]> = {
 
 export function FoodView({ date }: Props) {
   const profile = useAppStore((s) => s.profile);
-  const userKey = useOpenAiKey((s) => s.key);
+  const aiState = useAiKey();
+  const userKey = aiState.key;
   const [keyDialog, setKeyDialog] = useState(false);
   const log = useAppStore((s) => s.logs[date]);
   const addFood = useAppStore((s) => s.addFood);
@@ -161,7 +162,7 @@ export function FoodView({ date }: Props) {
     setBusy("photo");
     setPhotoUrl(dataUrl);
     try {
-      const items = await recognizeFoodPhoto(dataUrl, userKey);
+      const items = await recognizeFoodPhoto(dataUrl, activeAiConfig(aiState));
       rewardScan(date);
       if (!items.length) {
         toast.error("Nichts erkannt – bitte suchen oder manuell eintragen.");
@@ -228,7 +229,7 @@ export function FoodView({ date }: Props) {
       }
       if (!parsed.length && userKey.trim()) {
         try {
-          parsed = await analyzeFoodWithAI(value, userKey);
+          parsed = await analyzeFoodWithAI(value, activeAiConfig(aiState));
           source = "ai";
         } catch {
           /* ignore */
@@ -305,7 +306,7 @@ export function FoodView({ date }: Props) {
       {/* Schnellaktionen */}
       <div className="grid grid-cols-3 gap-2">
         <ActionButton icon={<Barcode className="size-5" />} label="Barcode" busy={busy === "barcode"} onClick={onScan} />
-        <ActionButton icon={<Camera className="size-5" />} label="Foto" hint={userKey ? undefined : "OpenAI-Key nötig"} busy={busy === "photo"} onClick={onPhoto} />
+        <ActionButton icon={<Camera className="size-5" />} label="Foto" hint={userKey ? undefined : "KI-Key nötig"} busy={busy === "photo"} onClick={onPhoto} />
         <ActionButton icon={<PenLine className="size-5" />} label="Freitext" busy={busy === "text"} onClick={() => setTextOpen(true)} />
       </div>
       <input
@@ -320,7 +321,7 @@ export function FoodView({ date }: Props) {
           if (file) await analyzePhoto(await blobToDataUrl(file));
         }}
       />
-      <OpenAiKeyDialog open={keyDialog} onOpenChange={setKeyDialog} onSaved={() => toast.success("Fertig! Tippe jetzt auf „Foto“.")} />
+      <AiKeyDialog open={keyDialog} onOpenChange={setKeyDialog} onSaved={() => toast.success("Fertig! Tippe jetzt auf „Foto“.")} />
 
       {/* Suche */}
       <Card>

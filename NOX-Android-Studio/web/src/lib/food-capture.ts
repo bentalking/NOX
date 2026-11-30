@@ -1,5 +1,7 @@
 /** Kamera, Barcode-Scan und Foto-Erkennung für den Essen-Tab. */
 import { analyzeFoodPhotoWithAI, fileToDataUrl } from "@/lib/food-ai";
+import { MissingAiKeyError } from "@/lib/ai-client";
+import type { AiConfig } from "@/lib/ai-key";
 import type { FoodCandidate } from "@/lib/food-search";
 import { localCandidates } from "@/lib/food-search";
 import { isNative, platform } from "@/lib/platform";
@@ -55,22 +57,17 @@ export async function blobToDataUrl(file: Blob) {
 type VisionItem = { name: string; grams: number; kcal: number; protein: number; carbs: number; fat: number };
 
 /**
- * Erkennt Lebensmittel auf einem Foto – direkt bei OpenAI mit dem eigenen Key des Kunden
- * (kein Umweg über den NOX-Server; der Key verlässt das Gerät nur Richtung OpenAI).
+ * Erkennt Lebensmittel auf einem Foto – direkt beim gewählten KI-Anbieter (Groq/OpenRouter/OpenAI) mit dem
+ * eigenen Key des Kunden (kein Umweg über den NOX-Server; der Key verlässt das Gerät nur Richtung Anbieter).
  * Gibt Kandidaten (pro 100 g) + geschätzte Gramm zurück – der Nutzer bestätigt die Menge.
  */
-export class MissingOpenAiKeyError extends Error {
-  constructor() {
-    super("Foto-Erkennung braucht deinen eigenen OpenAI-Key (Profil → Eigener OpenAI-Key). Barcode & Suche funktionieren ohne Key.");
-  }
-}
 
 export async function recognizeFoodPhoto(
   dataUrl: string,
-  userKey: string,
+  cfg: AiConfig,
 ): Promise<{ candidate: FoodCandidate; estimatedGrams: number }[]> {
-  if (!userKey?.trim()) throw new MissingOpenAiKeyError();
-  const items: VisionItem[] = await analyzeFoodPhotoWithAI(dataUrl, userKey);
+  if (!cfg.key?.trim()) throw new MissingAiKeyError();
+  const items: VisionItem[] = await analyzeFoodPhotoWithAI(dataUrl, cfg);
   return items
     .filter((it) => it.name)
     .map((it, i) => {
