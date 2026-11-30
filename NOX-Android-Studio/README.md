@@ -2,7 +2,18 @@
 
 Dieses Projekt verpackt die bestehende NOX-Vite/React-App als native Android-App mit einer lokalen WebView.
 
-## Voraussetzungen
+> **Neu (Branch `store-release`):** Die Store-Version für Google Play **und** App Store ist jetzt ein
+> Capacitor-Projekt unter `web/android` und `web/ios`. Release-Checkliste: [`../store/README.md`](../store/README.md).
+>
+> ```bash
+> cd web && npm ci
+> npm run android:debug     # Debug-APK  → web/android/app/build/outputs/apk/debug/app-debug.apk
+> npm run android:release   # Release-AAB → web/android/app/build/outputs/bundle/release/app-release.aab
+> npm run ios:open          # Xcode (Mac) – vorher: cd ios/App && pod install
+> ```
+> Der unten beschriebene WebView-Wrapper (`app/`) bleibt als Legacy erhalten, wird für die Stores aber nicht mehr genutzt.
+
+## Voraussetzungen (Legacy-Wrapper `app/`)
 - Android Studio Ladybug oder neuer
 - Android SDK 35
 - JDK 17
