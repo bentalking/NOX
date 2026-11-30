@@ -1,6 +1,8 @@
+import { FOOD_DB_EXTRA } from "@/lib/food-db-extra";
+import { FOOD_DB_PART1 } from "@/lib/food-db-part1";
 import type { FoodItem } from "@/lib/types";
 
-export const FOOD_DB: FoodItem[] = [
+const FOOD_DB_CORE: FoodItem[] = [
   { name: "Hähnchenbrust", aliases: ["haehnchenbrust", "huhnbrust", "huhn", "chicken", "haehnchen", "chicken breast"], kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
   { name: "Hähnchenschenkel", aliases: ["haehnchenschenkel", "chicken thigh"], kcal: 185, protein: 22, carbs: 0, fat: 11 },
   { name: "Putenbrust", aliases: ["pute", "truthahn", "turkey", "putenfilet"], kcal: 135, protein: 29, carbs: 0, fat: 1.5 },
@@ -96,6 +98,19 @@ export const FOOD_DB: FoodItem[] = [
   { name: "Tzatziki", aliases: ["tzatziki"], kcal: 90, protein: 3, carbs: 4, fat: 7 },
   { name: "Guacamole", aliases: ["guac"], kcal: 150, protein: 2, carbs: 8, fat: 13 },
 ];
+
+/** Gesamte Offline-DB (Core + Teil 1 + Extra), Duplikate nach Name entfernt */
+export const FOOD_DB: FoodItem[] = (() => {
+  const seen = new Set<string>();
+  const out: FoodItem[] = [];
+  for (const item of [...FOOD_DB_CORE, ...FOOD_DB_PART1, ...FOOD_DB_EXTRA]) {
+    const k = item.name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(item);
+  }
+  return out;
+})();
 
 export const FOOD_DB_COUNT = FOOD_DB.length;
 
