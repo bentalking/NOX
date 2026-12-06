@@ -30,12 +30,18 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace assembleDebug
-      - name: Verify APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload APK
+      - name: Verify APK and create checksum
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK" > app-debug.apk.sha256
+          cat app-debug.apk.sha256
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-Android-APK
-          path: JARVIS-Android-Studio/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            JARVIS-Android-Studio/app/build/outputs/apk/debug/app-debug.apk
+            JARVIS-Android-Studio/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
