@@ -1,9 +1,18 @@
 import os
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
 
 app = FastAPI(title="JARVIS API", version="0.1.0")
+# For production, replace "*" with the exact trusted origins and use HTTPS.
+origins = [x.strip() for x in os.getenv("JARVIS_CORS_ORIGINS", "*").split(",") if x.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key"],
+)
 API_KEY = os.getenv("JARVIS_API_KEY", "")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama:11434").rstrip("/")
 
@@ -30,4 +39,3 @@ async def chat(body: ChatRequest, x_api_key: str = Header(default="")):
         return {"response": payload.get("response", ""), "model": body.model}
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"AI provider unavailable: {exc.__class__.__name__}")
-
